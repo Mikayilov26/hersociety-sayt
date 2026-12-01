@@ -45,8 +45,59 @@
 
   /* ---------- Hesablama ---------- */
   function bosData() {
-    return { nov: 'plan', haqq: 0, servis_faiz: 0, min_mebleg: 0, menyular: [], qrup: { tam: 0, menyu: 0, menyu_id: '', endirim: 0, endirim_mebleg: 0, pulsuz: 0 }, xercler: [], sponsor: 0, qeyd: '' };
+    return { nov: 'plan', rejim: 'deqiq', haqq: 0, servis_faiz: 0, min_mebleg: 0, menyular: [], qrup: { tam: 0, menyu: 0, menyu_id: '', endirim: 0, endirim_mebleg: 0, pulsuz: 0 },
+      plan: { menyu_id: '', adam_min: 0, adam_max: 0, men_min: 0, men_max: 0, end_min: 0, end_max: 0, end_mebleg: 0, pulsuz: 0, ehtiyat: 10, haqq_oz: 0 },
+      xercler: [], sponsor: 0, qeyd: '' };
   }
+  // Köhnə hesablamalarda olmayan sahələri doldurur (heç nəyi silmir)
+  function tamamla(d) {
+    var b = bosData();
+    d = Object.assign(b, d || {});
+    d.qrup = Object.assign(bosData().qrup, d.qrup || {});
+    d.plan = Object.assign(bosData().plan, d.plan || {});
+    if (d.rejim !== 'plan') d.rejim = 'deqiq';
+    return d;
+  }
+
+  // Planlama: aralıqlarla. Ən pis və ən yaxşı halı bütün künc variantlarına baxaraq tapır.
+  function planHesabla(d) {
+    var p = d.plan, sv = eded(d.servis_faiz) / 100, R = { hazir: false };
+    var mq = (d.menyular || []).filter(function (m) { return m.id === p.menyu_id; })[0];
+    R.qiy = mq ? eded(mq.qiymet) : 0; R.menyuAd = mq ? mq.ad : '';
+    R.menyuOdenis = R.qiy * (1 + sv);
+    var ar = function (a, b) { a = tam(a); b = tam(b); return [Math.min(a, b || a), Math.max(a, b || a)]; };
+    R.A = ar(p.adam_min, p.adam_max); R.M = ar(p.men_min, p.men_max); R.E = ar(p.end_min, p.end_max); R.P = tam(p.pulsuz);
+    R.eht = Math.max(0, eded(p.ehtiyat)) / 100;
+    if (!mq) { R.sebeb = 'Menyunu seçin.'; return R; }
+    if (!R.A[0]) { R.sebeb = 'Gələcək adam sayını yazın (məs. 35 – 45).'; return R; }
+    var kunc = [];
+    R.A.forEach(function (N) { R.M.forEach(function (M) { R.E.forEach(function (E) { kunc.push({ N: N, M: M, E: E }); }); }); });
+    R.tamYox = kunc.some(function (k) { return k.N - k.M - k.E - R.P <= 0; });
+    var ssenari = function (k, H) {
+      var yem = k.N * R.qiy, s = yem * sv, mf = Math.max(0, eded(d.min_mebleg) - yem - s), dg = 0;
+      (d.xercler || []).forEach(function (x) { dg += x.adambasi ? eded(x.mebleg) * k.N : eded(x.mebleg); });
+      var xerc = yem + s + mf + dg, tamO = Math.max(0, k.N - k.M - k.E - R.P);
+      var gelir = tamO * H + k.M * R.menyuOdenis + k.E * eded(p.end_mebleg) + eded(d.sponsor);
+      return { xerc: xerc, gelir: gelir, qalan: gelir - xerc, k: k };
+    };
+    R.netice = function (H) {
+      var ss = kunc.map(function (k) { return ssenari(k, H); });
+      var pis = ss.reduce(function (a, b) { return b.qalan < a.qalan ? b : a; });
+      var yax = ss.reduce(function (a, b) { return b.qalan > a.qalan ? b : a; });
+      var ok = ss.every(function (s) { return s.qalan >= R.eht * s.xerc - 0.005; });
+      return { H: H, pis: pis.qalan, yax: yax.qalan, ok: ok, ehtMebleg: R.eht * pis.xerc, pisS: pis, yaxS: yax };
+    };
+    var xs = kunc.map(function (k) { return ssenari(k, 0).xerc; });
+    R.xercMin = Math.min.apply(null, xs); R.xercMax = Math.max.apply(null, xs);
+    R.tovsiye = null;
+    for (var H = 5; H <= 20000; H += 5) { if (R.netice(H).ok) { R.tovsiye = H; break; } }
+    R.variantlar = R.tovsiye == null ? [] : [R.tovsiye, R.tovsiye + 10, R.tovsiye + 20].map(R.netice);
+    R.oz = eded(p.haqq_oz) > 0 ? R.netice(eded(p.haqq_oz)) : null;
+    R.hazir = true;
+    return R;
+  }
+  function araliq(a) { return a[0] === a[1] ? String(a[0]) : a[0] + '–' + a[1]; }
+  function isareli(n) { return (n >= 0 ? '+' : '') + pul(n); }
   function hesabla(d) {
     var q = d.qrup || {}, r = {};
     r.menyuSay = 0; r.yemek = 0;
@@ -66,21 +117,17 @@
     r.gelir = r.gelirTam + r.gelirMenyu + r.gelirEndirim + r.sponsor;
     r.qalan = r.gelir - r.xerc;
     r.adamBasi = r.adam ? r.xerc / r.adam : 0;
-    // Zərərsizlik üçün iştirak haqqı (digər qruplar olduğu kimi qalır)
-    r.zHaqq = tam(q.tam) ? Math.max(0, (r.xerc - r.gelirMenyu - r.gelirEndirim - r.sponsor) / tam(q.tam)) : null;
-    // Zərərsizlik üçün ən azı neçə nəfər tam haqq ödəməlidir (hər əlavə nəfər orta menyu qiyməti ilə yeyir)
-    var orta = r.menyuSay ? r.yemek / r.menyuSay : 0, ad1 = 0;
-    (d.xercler || []).forEach(function (x) { if (x.adambasi) ad1 += eded(x.mebleg); });
-    r.zSay = null;
-    var diger = tam(q.menyu) + tam(q.endirim) + tam(q.pulsuz);
-    for (var n = 0; n <= 1000; n++) {
-      var yem = r.yemek + (n - tam(q.tam)) * orta; if (yem < 0) yem = 0;
-      var sv = yem * eded(d.servis_faiz) / 100, mf = Math.max(0, eded(d.min_mebleg) - yem - sv);
-      var dg = 0; (d.xercler || []).forEach(function (x) { dg += x.adambasi ? eded(x.mebleg) * (n + diger) : eded(x.mebleg); });
-      if (n * eded(d.haqq) + r.gelirMenyu + r.gelirEndirim + r.sponsor - (yem + sv + mf + dg) >= -0.005) { r.zSay = n; break; }
-    }
-    r.ad1 = ad1;
     return r;
+  }
+  // Siyahı və müqayisə üçün qısa xülasə (hər iki rejim)
+  function xulase(h) {
+    var d = tamamla(JSON.parse(JSON.stringify(h.data || {})));
+    if (d.rejim === 'plan') {
+      var R = planHesabla(d), n = R.hazir ? (R.oz || (R.tovsiye != null ? R.netice(R.tovsiye) : null)) : null;
+      return { plan: true, R: R, adam: R.hazir ? araliq(R.A) : '—', haqq: n ? n.H : null, oz: !!R.oz, n: n };
+    }
+    var r = hesabla(d);
+    return { plan: false, r: r, d: d, adam: r.adam, haqq: eded(d.haqq) };
   }
 
   /* ---------- Yükləmə ---------- */
@@ -122,13 +169,16 @@
     var k = el('bdSiyahi');
     if (!list.length) { k.innerHTML = '<p class="bos-qeyd">' + (mekanlar.length ? 'Hələ hesablama yoxdur. “+ Yeni hesablama” basın.' : 'Əvvəlcə “Menyular” bölməsində məkan və onun menyularını əlavə edin, sonra hesablama yaradın.') + '</p>'; muqCiz(); return; }
     k.innerHTML = list.map(function (h) {
-      var r = hesabla(h.data || {}), m = mekan(h.mekan_id), g = gorus(h.event_id), d = h.data || {};
-      var alt = [m ? m.ad : 'məkan seçilməyib', g ? gorusAdi(g) : 'görüş hələ yoxdur', r.adam + ' nəfər'].join(' · ');
+      var x = xulase(h), m = mekan(h.mekan_id), g = gorus(h.event_id);
+      var alt = [m ? m.ad : 'məkan seçilməyib', g ? gorusAdi(g) : 'görüş hələ yoxdur', x.adam + ' nəfər'].join(' · ');
+      var say = x.plan
+        ? (x.haqq != null ? '<span class="say">' + reqem(x.haqq) + '<small>' + (x.oz ? 'AZN · seçilən haqq' : 'AZN · tövsiyə') + '</small></span>' : '<span class="say"><small>tamamlanmayıb</small></span>')
+        : '<span class="say ' + (x.r.qalan < 0 ? 'menfi' : '') + '">' + (x.r.qalan >= 0 ? '+' : '') + reqem(x.r.qalan) + '<small>AZN qalır</small></span>';
       return '<div class="bd-setir' + (h.arxiv ? ' arxiv' : '') + '">' +
         '<label class="bd-sec" title="Müqayisə üçün seç"><input type="checkbox" data-muq="' + h.id + '"' + (muqayise.has(h.id) ? ' checked' : '') + '><span class="gizli-metn">Müqayisə</span></label>' +
         '<button type="button" class="bd-ac" data-ac="' + h.id + '"><span class="sol"><b>' + e(h.ad) + '</b><span>' + e(alt) + '</span>' +
-        '<span class="nisanlar">' + (d.nov === 'fakt' ? '<i>Fakt</i>' : '<i>Plan</i>') + (h.arxiv ? '<i>Arxiv</i>' : '') + '</span></span>' +
-        '<span class="say ' + (r.qalan < 0 ? 'menfi' : '') + '">' + (r.qalan >= 0 ? '+' : '') + reqem(r.qalan) + '<small>AZN qalır</small></span></button></div>';
+        '<span class="nisanlar">' + (x.plan ? '<i>Planlama</i>' : '<i>Dəqiq hesab</i>') + (h.arxiv ? '<i>Arxiv</i>' : '') + '</span></span>' +
+        say + '</button></div>';
     }).join('');
     k.querySelectorAll('[data-ac]').forEach(function (b) { b.addEventListener('click', function () { ac(b.getAttribute('data-ac')); }); });
     k.querySelectorAll('[data-muq]').forEach(function (c) {
@@ -146,17 +196,17 @@
     var k = el('bdMuqayise'), sec = hesablar.filter(function (h) { return muqayise.has(h.id); });
     if (sec.length < 2) { k.hidden = true; el('bdMuqQeyd').hidden = sec.length !== 1; return; }
     el('bdMuqQeyd').hidden = true; k.hidden = false;
-    var rr = sec.map(function (h) { return hesabla(h.data || {}); });
-    var setir = function (ad, f, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + ad + '</th>' + rr.map(function (r, i) { return '<td>' + f(r, sec[i].data || {}) + '</td>'; }).join('') + '</tr>'; };
+    var xx = sec.map(xulase);
+    var setir = function (ad, f, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + ad + '</th>' + xx.map(function (x) { return '<td>' + f(x) + '</td>'; }).join('') + '</tr>'; };
+    var qalanHtml = function (n) { return '<b class="' + (n < 0 ? 'menfi' : '') + '">' + pul(n) + '</b>'; };
     k.innerHTML = '<h2>Müqayisə</h2><div class="bd-cedvel-qutu"><table class="bd-cedvel"><thead><tr><th></th>' + sec.map(function (h) { return '<th>' + e(h.ad) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      setir('İştirakçı', function (r) { return r.adam; }) +
-      setir('İştirak haqqı', function (r, d) { return pul(eded(d.haqq)); }) +
-      setir('Ümumi xərc', function (r) { return pul(r.xerc); }) +
-      setir('Ümumi gəlir', function (r) { return pul(r.gelir); }) +
-      setir('Qalan', function (r) { return '<b class="' + (r.qalan < 0 ? 'menfi' : '') + '">' + pul(r.qalan) + '</b>'; }, 'vurgu') +
-      setir('Bir nəfərə düşən xərc', function (r) { return pul(r.adamBasi); }) +
-      setir('Zərərsizlik haqqı', function (r) { return r.zHaqq == null ? '—' : pul(r.zHaqq); }) +
-      '</tbody></table></div><button class="duyme kicik" type="button" id="bdMuqTemizle" style="align-self:flex-start">Seçimi təmizlə</button>';
+      setir('Növ', function (x) { return x.plan ? 'Planlama' : 'Dəqiq hesab'; }) +
+      setir('İştirakçı', function (x) { return x.adam; }) +
+      setir('İştirak haqqı', function (x) { return x.haqq == null ? '—' : pul(x.haqq) + (x.plan ? '<br><small>' + (x.oz ? 'seçilən' : 'tövsiyə') + '</small>' : ''); }) +
+      setir('Ümumi xərc', function (x) { return x.plan ? (x.n ? pul(x.n.pisS.xerc) + ' / ' + pul(x.n.yaxS.xerc) : '—') : pul(x.r.xerc); }) +
+      setir('Ümumi gəlir', function (x) { return x.plan ? (x.n ? pul(x.n.pisS.gelir) + ' / ' + pul(x.n.yaxS.gelir) : '—') : pul(x.r.gelir); }) +
+      setir('Qalan', function (x) { return x.plan ? (x.n ? qalanHtml(x.n.pis) + ' / ' + qalanHtml(x.n.yax) : '—') : qalanHtml(x.r.qalan); }, 'vurgu') +
+      '</tbody></table></div>' + (xx.some(function (x) { return x.plan; }) ? '<p class="bd-ipucu">Planlamada iki rəqəm: ən pis hal / ən yaxşı hal.</p>' : '') + '<button class="duyme kicik" type="button" id="bdMuqTemizle" style="align-self:flex-start">Seçimi təmizlə</button>';
     el('bdMuqTemizle').onclick = function () { muqayise.clear(); hesabSiyahi(); };
   }
 
@@ -169,12 +219,27 @@
   function ac(id) {
     var h = hesablar.filter(function (x) { return x.id === id; })[0]; if (!h) return;
     cari = JSON.parse(JSON.stringify(h));
-    var d = cari.data = Object.assign(bosData(), cari.data || {});
-    d.qrup = Object.assign(bosData().qrup, d.qrup || {});
+    cari.data = tamamla(cari.data);
     deyisib = false; redakteCiz(); ciz(); window.scrollTo(0, 0);
   }
 
   /* ---------- Hesablama redaktoru ---------- */
+  function araliqSahe(n, ad, alt) {
+    var p = cari.data.plan;
+    return '<div class="bd-araliq"><span class="ad">' + ad + (alt ? '<small>' + alt + '</small>' : '') + '</span>' +
+      '<input id="bdP_' + n + '_min" inputmode="numeric" value="' + giris(p[n + '_min'] || '') + '" placeholder="ən az" aria-label="' + ad + ' — ən az">' +
+      '<span class="tire">–</span>' +
+      '<input id="bdP_' + n + '_max" inputmode="numeric" value="' + giris(p[n + '_max'] || '') + '" placeholder="ən çox" aria-label="' + ad + ' — ən çox">' +
+      '</div>';
+  }
+  function planMenyuCiz() {
+    var d = cari.data, s = el('bdPMenyu'); if (!s) return;
+    if (!d.menyular.length) { s.innerHTML = '<option value="">' + (cari.mekan_id ? 'Bu məkanda menyu yoxdur' : 'Əvvəlcə məkanı seçin') + '</option>'; d.plan.menyu_id = ''; return; }
+    if (!d.menyular.some(function (m) { return m.id === d.plan.menyu_id; })) d.plan.menyu_id = '';
+    s.innerHTML = '<option value="">— seçin —</option>' + d.menyular.map(function (m) {
+      return '<option value="' + m.id + '"' + (m.id === d.plan.menyu_id ? ' selected' : '') + '>' + e(m.ad) + ' — ' + pul(eded(m.qiymet)) + '</option>';
+    }).join('');
+  }
   function redakteCiz() {
     var d = cari.data, k = el('bdForm');
     var mOps = mekanlar.filter(function (m) { return !m.arxiv || m.id === cari.mekan_id; })
@@ -185,11 +250,24 @@
         '<div class="sahe"><label for="bdAd">Hesablamanın adı</label><input id="bdAd" maxlength="120" placeholder="məs. Dekabr görüşü — 35 nəfər" value="' + e(cari.ad) + '"></div>' +
         '<div class="sahe"><label for="bdMekan">Məkan</label><select id="bdMekan"><option value="">— seçin —</option>' + mOps + '</select></div>' +
         '<div class="sahe"><label for="bdGorus">Görüş (istəyə bağlı)</label><select id="bdGorus"><option value="">Görüş hələ təsdiqlənməyib</option>' + gOps + '</select></div>' +
-        '<div class="filtrler" role="group" aria-label="Növ"><button type="button" data-nov="plan" aria-pressed="' + (d.nov !== 'fakt') + '">Plan</button><button type="button" data-nov="fakt" aria-pressed="' + (d.nov === 'fakt') + '">Fakt (görüşdən sonra)</button></div>' +
+        '<div class="filtrler" role="group" aria-label="Hesablama növü"><button type="button" data-rejim="deqiq" aria-pressed="' + (d.rejim !== 'plan') + '">Dəqiq hesab</button><button type="button" data-rejim="plan" aria-pressed="' + (d.rejim === 'plan') + '">Planlama</button></div>' +
+        '<p class="bd-ipucu" id="bdRejimIpucu"></p>' +
         '<p id="bdGelen" class="bd-ipucu" hidden></p>' +
       '</div>' +
-      '<div class="panel"><h2>Menyular</h2><p class="bd-ipucu">Hər menyudan neçə nəfər yeyəcək? Lazım olmayanı 0 saxlayın.</p><div id="bdMenyuSay"></div></div>' +
-      '<div class="panel"><h2>Kim nə ödəyir</h2>' +
+      // ---- Planlama ----
+      '<div class="panel" id="bdPPlan"><h2>Təxmini rəqəmlər</h2>' +
+        '<div class="sahe"><label for="bdPMenyu">Menyu</label><select id="bdPMenyu"></select></div>' +
+        '<p class="bd-ipucu">Dəqiq bilmədiyiniz sayları aralıqla yazın: ən az – ən çox. Dəqiq bilirsinizsə, ikisinə eyni rəqəmi yazın.</p>' +
+        araliqSahe('adam', 'Gələcək adam sayı', 'hamısı birlikdə') +
+        araliqSahe('men', 'Yalnız menyu qiymətini ödəyənlər', '') +
+        araliqSahe('end', 'Endirimli', '') +
+        '<div class="sahe" id="bdPEndMebQutu"><label for="bdPEndMeb">Endirimli məbləğ (AZN, bir nəfər)</label><input id="bdPEndMeb" inputmode="decimal" value="' + giris(d.plan.end_mebleg || '') + '" placeholder="0"></div>' +
+        '<div class="bd-qrup"><label for="bdPPul">Ödənişsiz <small>(aparıcılar, qonaq, fotoqraf…)</small></label><input id="bdPPul" inputmode="numeric" value="' + giris(d.plan.pulsuz || '') + '" placeholder="0"><span>nəfər</span></div>' +
+        '<div class="bd-qrup"><label for="bdPEht">Ehtiyat <small>(gözlənilməz xərclər üçün, xərcin faizi)</small></label><input id="bdPEht" inputmode="decimal" value="' + giris(d.plan.ehtiyat) + '" placeholder="0"><span>%</span></div>' +
+      '</div>' +
+      // ---- Dəqiq hesab ----
+      '<div class="panel" id="bdPMenyular"><h2>Menyular</h2><p class="bd-ipucu">Hər menyudan neçə nəfər yeyəcək? Lazım olmayanı 0 saxlayın.</p><div id="bdMenyuSay"></div></div>' +
+      '<div class="panel" id="bdPKim"><h2>Kim nə ödəyir</h2>' +
         '<div class="sahe"><label for="bdHaqq">İştirak haqqı (AZN, bir nəfər)</label><input id="bdHaqq" inputmode="decimal" value="' + giris(d.haqq) + '" placeholder="0"></div>' +
         '<div class="bd-qrup"><label for="bdQTam">Tam iştirak haqqı ödəyənlər</label><input id="bdQTam" inputmode="numeric" value="' + giris(d.qrup.tam) + '" placeholder="0"><span>nəfər</span></div>' +
         '<div class="bd-qrup"><label for="bdQMenyu">Yalnız menyu qiymətini ödəyənlər</label><input id="bdQMenyu" inputmode="numeric" value="' + giris(d.qrup.menyu) + '" placeholder="0"><span>nəfər</span></div>' +
@@ -208,7 +286,11 @@
         '<div class="sahe"><label for="bdSponsor">Sponsor dəstəyi (AZN)</label><input id="bdSponsor" inputmode="decimal" value="' + giris(d.sponsor) + '" placeholder="0"></div>' +
         '<div class="sahe"><label for="bdQeyd">Qeyd (istəyə bağlı)</label><textarea id="bdQeyd" maxlength="2000">' + e(d.qeyd || '') + '</textarea></div>' +
       '</div>' +
-      '<div class="panel"><h2>Nəticə</h2><div id="bdNetice"></div></div>' +
+      '<div class="panel"><h2>Nəticə</h2><div id="bdNetice"></div>' +
+        '<div id="bdOzQutu" class="bd-oz"><h3>Öz iştirak haqqınızı yoxlayın</h3>' +
+          '<div class="bd-qrup"><label for="bdPOz">İştirak haqqı</label><input id="bdPOz" inputmode="decimal" value="' + giris(d.plan.haqq_oz || '') + '" placeholder="məs. 85"><span>AZN</span></div>' +
+          '<div id="bdOzNetice"></div></div>' +
+      '</div>' +
       '<div class="duymeler" style="justify-content:flex-start">' +
         '<button class="duyme dolu" type="button" id="bdSaxla">Saxla</button>' +
         (cari.id ? '<button class="duyme" type="button" id="bdKopya">Kopyasını yarat</button><button class="duyme" type="button" id="bdExcel">Excel kimi yüklə</button>' +
@@ -216,7 +298,25 @@
       '</div>' +
       (cari.id ? '<p class="bd-ipucu">Son dəyişiklik: ' + (function (t) { return t.gun + ' ' + t.ay + ', ' + t.saat; })(HS.hisseler(cari.updated_at)) + (cari.updated_by ? ' · ' + e(cari.updated_by) : '') + '. Hər “Saxla” əvvəlki vəziyyəti tarixçədə saxlayır.</p>' : '');
 
-    menyuSayCiz(); xercCiz(); qMenyuSecCiz(); yenile();
+    menyuSayCiz(); xercCiz(); qMenyuSecCiz(); planMenyuCiz(); yenile();
+
+    ['adam', 'men', 'end'].forEach(function (n) {
+      ['min', 'max'].forEach(function (s) {
+        el('bdP_' + n + '_' + s).addEventListener('input', function () { d.plan[n + '_' + s] = tam(this.value); deyis(); });
+      });
+    });
+    el('bdPEndMeb').addEventListener('input', function () { d.plan.end_mebleg = eded(this.value); deyis(); });
+    el('bdPPul').addEventListener('input', function () { d.plan.pulsuz = tam(this.value); deyis(); });
+    el('bdPEht').addEventListener('input', function () { d.plan.ehtiyat = Math.min(100, eded(this.value)); deyis(); });
+    el('bdPOz').addEventListener('input', function () { d.plan.haqq_oz = eded(this.value); deyis(); });
+    el('bdPMenyu').addEventListener('change', function () { d.plan.menyu_id = this.value; deyis(); });
+    k.querySelectorAll('[data-rejim]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        d.rejim = b.getAttribute('data-rejim');
+        k.querySelectorAll('[data-rejim]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        deyis();
+      });
+    });
 
     var bag = function (id, f) { el(id).addEventListener('input', function () { f(this.value); deyis(); }); };
     bag('bdAd', function (v) { cari.ad = v; });
@@ -233,13 +333,6 @@
     el('bdQMenyuSec').addEventListener('change', function () { d.qrup.menyu_id = this.value; d.qrup.menyu_el = true; deyis(); });
     el('bdGorus').addEventListener('change', function () { cari.event_id = this.value || null; deyis(); });
     el('bdMekan').addEventListener('change', function () { mekanSec(this.value || null); });
-    k.querySelectorAll('[data-nov]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        d.nov = b.getAttribute('data-nov');
-        k.querySelectorAll('[data-nov]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
-        deyis();
-      });
-    });
     el('bdXercElave').addEventListener('click', function () { d.xercler.push({ ad: '', mebleg: 0, adambasi: false }); xercCiz(); deyis(); var s = el('bdXercler').querySelectorAll('input[data-x="ad"]'); if (s.length) s[s.length - 1].focus(); });
     el('bdSaxla').addEventListener('click', saxla);
     if (cari.id) {
@@ -257,7 +350,7 @@
       d.menyular = mekanMenyulari(id).map(function (x) { return { id: x.id, ad: x.ad, qiymet: eded(x.qiymet), say: 0 }; });
       d.qrup.menyu_id = ''; d.qrup.menyu_el = false;
       if (m) { d.servis_faiz = eded(m.servis_faiz); d.min_mebleg = eded(m.min_mebleg); el('bdServis').value = giris(d.servis_faiz); el('bdMin').value = giris(d.min_mebleg); }
-      menyuSayCiz(); qMenyuSecCiz(); deyis();
+      menyuSayCiz(); qMenyuSecCiz(); planMenyuCiz(); deyis();
     };
     var sayVar = d.menyular.some(function (m) { return tam(m.say); });
     if (evvel && sayVar) {
@@ -291,7 +384,7 @@
       b.addEventListener('click', function () {
         var m = d.menyular[+b.getAttribute('data-yeni')], kat = menyular.filter(function (x) { return x.id === m.id; })[0];
         if (kat) { m.qiymet = eded(kat.qiymet); m.ad = kat.ad; }
-        menyuSayCiz(); qMenyuSecCiz(); deyis();
+        menyuSayCiz(); qMenyuSecCiz(); planMenyuCiz(); deyis();
       });
     });
   }
@@ -337,6 +430,13 @@
   function deyis() { deyisib = true; yenile(); }
 
   function yenile() {
+    var plan = cari.data.rejim === 'plan';
+    el('bdPPlan').hidden = !plan; el('bdOzQutu').hidden = !plan;
+    el('bdPMenyular').hidden = plan; el('bdPKim').hidden = plan;
+    el('bdRejimIpucu').textContent = plan
+      ? 'Rəqəmlər hələ dəqiq deyil: aralıqla yazın, sistem iştirak haqqını özü təklif edir.'
+      : 'Rəqəmlər bəllidir: kim neçə nəfərdir yazın, nəticədə nə qaldığı çıxır.';
+    if (plan) return yenilePlan();
     var d = cari.data, r = hesabla(d), q = d.qrup;
     if (el('bdMenyuCem')) el('bdMenyuCem').textContent = r.menyuSay + ' nəfər';
     el('bdQMenyuSecQutu').hidden = !tam(q.menyu);
@@ -366,26 +466,77 @@
     if (r.sponsor) s('Sponsor dəstəyi', pul(r.sponsor));
     s('Ümumi gəlir', pul(r.gelir), 'cem');
     s(r.qalan >= 0 ? 'Qalan' : 'Çatışmayan', pul(r.qalan), 'esas' + (r.qalan < 0 ? ' menfi' : ''));
-    h += '<div class="bd-ayir"></div>';
-    s('Bir nəfərə düşən xərc' + (r.adam ? ' (' + r.adam + ' nəfər)' : ''), r.adam ? pul(r.adamBasi) : '—');
-    if (r.zHaqq != null) s('Zərərsizlik üçün iştirak haqqı', pul(r.zHaqq) + (r.zHaqq % 5 ? ' <small>≈ ' + reqem(Math.ceil(r.zHaqq / 5) * 5) + '</small>' : ''));
-    else s('Zərərsizlik üçün iştirak haqqı', '<small>tam ödəyən yoxdur</small>');
-    if (eded(d.haqq) > 0) s('Zərərsizlik üçün ən azı', r.zSay == null ? '<small>bu haqla mümkün deyil</small>' : r.zSay + ' nəfər tam haqq');
     el('bdNetice').innerHTML = h;
 
     var bos = !r.menyuSay && !r.adam;
     el('bdCubuqQalan').textContent = bos ? 'Menyu saylarını yazın' : (r.qalan >= 0 ? 'Qalan ' : 'Çatışmayan ') + pul(r.qalan);
     el('bdCubuqQalan').className = !bos && r.qalan < 0 ? 'menfi' : '';
-    el('bdCubuqAlt').textContent = r.zHaqq != null ? 'Zərərsizlik haqqı: ' + pul(r.zHaqq) : r.adam + ' nəfər';
+    el('bdCubuqAlt').textContent = r.adam + ' nəfər · xərc ' + pul(r.xerc) + ' · gəlir ' + pul(r.gelir);
+    vez();
+  }
+  function vez() {
     el('bdCubuqVez').textContent = deyisib ? 'Saxlanmayıb' : (cari.id ? 'Saxlanıb ✓' : '');
     el('bdCubuqVez').className = deyisib ? 'gozleyir' : '';
+  }
+
+  function yenilePlan() {
+    var d = cari.data, p = d.plan, R = planHesabla(d);
+    el('bdPEndMebQutu').hidden = !(tam(p.end_min) || tam(p.end_max));
+    gelenGoster();
+    var k = el('bdNetice'), oz = el('bdOzNetice');
+    if (!R.hazir) {
+      k.innerHTML = '<p class="bos-qeyd">' + R.sebeb + '</p>'; oz.innerHTML = '';
+      el('bdCubuqQalan').textContent = R.sebeb; el('bdCubuqQalan').className = ''; el('bdCubuqAlt').textContent = 'Planlama';
+      return vez();
+    }
+    var h = '';
+    var s = function (ad, v, cls) { h += '<div class="bd-n' + (cls ? ' ' + cls : '') + '"><span>' + ad + '</span><b>' + v + '</b></div>'; };
+    s('Menyu', e(R.menyuAd) + ' · ' + pul(R.qiy));
+    s('Gələnlər', araliq(R.A) + ' nəfər');
+    s('Ümumi xərc', R.xercMin === R.xercMax ? pul(R.xercMin) : pul(R.xercMin) + ' – ' + pul(R.xercMax));
+    if (R.tamYox) h += '<p class="xeberdarliq">Ən az adam gələndə tam haqq ödəyən qalmır: yalnız menyu ödəyənlər, endirimlilər və ödənişsizlər birlikdə gələnlərdən çox olur. Aralıqları yoxlayın.</p>';
+    if (R.tovsiye == null) {
+      h += '<p class="xeberdarliq">Bu rəqəmlərlə heç bir iştirak haqqı xərci ödəmir. Adam sayını, endirimliləri və ya xərcləri yoxlayın.</p>';
+    } else {
+      var v0 = R.variantlar[0];
+      h += '<div class="bd-tovsiye"><span>Tövsiyə olunan iştirak haqqı</span><b>' + pul(R.tovsiye) + '</b>' +
+        '<p>Bu haqla ən pis halda belə ' + pul(v0.pis) + ' qalır.' + (R.eht ? ' Bu, ' + pul(v0.ehtMebleg) + ' ehtiyatı (xərcin ' + reqem(eded(p.ehtiyat)) + '%-i) qarşılayır.' : '') + '</p></div>';
+      h += '<div class="bd-cedvel-qutu"><table class="bd-cedvel bd-variant"><thead><tr><th>İştirak haqqı</th><th>Ən pis halda qalır</th><th>Ən yaxşı halda qalır</th></tr></thead><tbody>' +
+        R.variantlar.map(function (v, i) {
+          return '<tr' + (i === 0 ? ' class="secili"' : '') + '><th>' + pul(v.H) + (i === 0 ? '<small>ən az təhlükəsiz</small>' : '') + '</th>' +
+            '<td class="' + (v.pis < 0 ? 'menfi' : '') + '">' + isareli(v.pis) + '</td><td>' + isareli(v.yax) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+      h += '<p class="bd-ipucu">Ən pis hal: ' + R.A[0] + ' nəfər gəlir, ' + R.M[1] + ' nəfər yalnız menyu ödəyir, ' + R.E[1] + ' nəfər endirimli. Ən yaxşı hal: ' + R.A[1] + ' nəfər gəlir, ' + R.M[0] + ' yalnız menyu, ' + R.E[0] + ' endirimli.</p>';
+    }
+    k.innerHTML = h;
+
+    // 4-cü sətir: öz haqqınız
+    if (R.oz) {
+      var o = R.oz, cumle = o.pis < 0
+        ? 'Bu haqla ən pis halda ' + pul(-o.pis) + ' çatışmır.'
+        : o.ok ? 'Bu haqla ən pis halda belə ' + pul(o.pis) + ' qalır, ehtiyat da ödənir.'
+        : 'Zərər yoxdur, amma ən pis halda ' + pul(o.pis) + ' qalır — ' + reqem(eded(p.ehtiyat)) + '% ehtiyatdan (' + pul(o.ehtMebleg) + ') azdır.';
+      oz.innerHTML = '<div class="bd-n"><span>Ən pis halda qalır</span><b class="' + (o.pis < 0 ? 'menfi' : '') + '">' + isareli(o.pis) + '</b></div>' +
+        '<div class="bd-n"><span>Ən yaxşı halda qalır</span><b class="' + (o.yax < 0 ? 'menfi' : '') + '">' + isareli(o.yax) + '</b></div>' +
+        '<p class="' + (o.pis < 0 ? 'xeberdarliq' : 'bd-ipucu') + '">' + cumle + '</p>';
+    } else oz.innerHTML = '<p class="bd-ipucu">Haqqı yazan kimi nəticə burada çıxır.</p>';
+
+    var cub = R.oz || (R.tovsiye != null ? R.variantlar[0] : null);
+    if (cub) {
+      el('bdCubuqQalan').textContent = (R.oz ? 'Sizin haqq ' : 'Tövsiyə ') + pul(cub.H);
+      el('bdCubuqQalan').className = cub.pis < 0 ? 'menfi' : '';
+      el('bdCubuqAlt').textContent = 'Ən pis halda ' + isareli(cub.pis) + ' · ən yaxşı halda ' + isareli(cub.yax);
+    } else {
+      el('bdCubuqQalan').textContent = 'Rəqəmləri yoxlayın'; el('bdCubuqQalan').className = 'menfi'; el('bdCubuqAlt').textContent = 'Planlama';
+    }
+    vez();
   }
 
   var gelenKes = {};
   function gelenGoster() {
     var p = el('bdGelen'), id = cari.event_id;
-    if (!id || cari.data.nov !== 'fakt') { p.hidden = true; return; }
-    var yaz = function (x) { p.hidden = false; p.textContent = 'Dəvətlər bölməsinə görə: ' + x.kart + ' kart, gəlib ' + x.gelen + ' nəfər. Faktı yazanda bu rəqəmə baxın.'; };
+    if (!id || cari.data.rejim === 'plan') { p.hidden = true; return; }
+    var yaz = function (x) { p.hidden = false; p.textContent = 'Dəvətlər bölməsinə görə: ' + x.kart + ' kart, gəlib ' + x.gelen + ' nəfər.'; };
     if (gelenKes[id]) return yaz(gelenKes[id]);
     db.from('tickets').select('revoked,checked_in_at').eq('event_id', id).then(function (r) {
       if (r.error) return;
@@ -408,7 +559,7 @@
       var yeni = r.data, i = hesablar.findIndex(function (h) { return h.id === yeni.id; });
       if (i >= 0) hesablar[i] = yeni; else hesablar.unshift(yeni);
       var ilk = !cari.id;
-      cari = JSON.parse(JSON.stringify(yeni)); cari.data = Object.assign(bosData(), cari.data); cari.data.qrup = Object.assign(bosData().qrup, cari.data.qrup || {});
+      cari = JSON.parse(JSON.stringify(yeni)); cari.data = tamamla(cari.data);
       deyisib = false; bildir('Saxlanıldı.');
       if (ilk) redakteCiz(); else yenile();
     }, function (x) { b.disabled = false; xeta(x); });
@@ -443,8 +594,30 @@
   function excel() {
     if (!window.XLSX) { HSalet('xlsx').then(excel, function () { bildir('Alət yüklənmədi. İnterneti yoxlayıb yenidən basın.'); }); return; }
     var d = cari.data, r = hesabla(d), m = mekan(cari.mekan_id), g = gorus(cari.event_id), q = d.qrup, rows = [];
-    var s = function (a, b, c) { rows.push([a, b == null ? '' : b, c == null ? '' : c]); };
-    s('Hesablama', cari.ad); s('Növ', d.nov === 'fakt' ? 'Fakt' : 'Plan'); s('Məkan', m ? m.ad : ''); s('Görüş', g ? gorusAdi(g) : 'hələ yoxdur'); s('');
+    var s = function (a, b, c, t) { rows.push([a, b == null ? '' : b, c == null ? '' : c, t == null ? '' : t]); };
+    s('Hesablama', cari.ad); s('Növ', d.rejim === 'plan' ? 'Planlama' : 'Dəqiq hesab'); s('Məkan', m ? m.ad : ''); s('Görüş', g ? gorusAdi(g) : 'hələ yoxdur'); s('');
+    if (d.rejim === 'plan') {
+      var R = planHesabla(d), p = d.plan;
+      s('TƏXMİNİ RƏQƏMLƏR', 'Ən az', 'Ən çox');
+      s('Menyu: ' + (R.menyuAd || '—'), '', '', yuvarla(R.qiy));
+      if (R.hazir) {
+        s('Gələcək adam sayı', R.A[0], R.A[1]); s('Yalnız menyu qiymətini ödəyənlər', R.M[0], R.M[1]); s('Endirimli', R.E[0], R.E[1]);
+        s('Endirimli məbləğ (AZN)', '', '', yuvarla(eded(p.end_mebleg))); s('Ödənişsiz', R.P); s('Ehtiyat (%)', eded(p.ehtiyat)); s('');
+      }
+      s('DİGƏR XƏRCLƏR', '', 'AZN'); d.xercler.forEach(function (x) { s(x.ad + (x.adambasi ? ' (adambaşı)' : ''), '', yuvarla(eded(x.mebleg))); });
+      s('Servis haqqı (%)', '', eded(d.servis_faiz)); s('Minimum məbləğ', '', yuvarla(eded(d.min_mebleg))); s('Sponsor dəstəyi', '', yuvarla(eded(d.sponsor))); s('');
+      if (R.hazir && R.tovsiye != null) {
+        s('İŞTİRAK HAQQI', 'Ən pis halda qalır', 'Ən yaxşı halda qalır');
+        R.variantlar.forEach(function (v, i) { s(reqem(v.H) + ' AZN' + (i === 0 ? ' (tövsiyə)' : ''), yuvarla(v.pis), yuvarla(v.yax)); });
+        if (R.oz) s(reqem(R.oz.H) + ' AZN (seçilən)', yuvarla(R.oz.pis), yuvarla(R.oz.yax));
+      } else s('Nəticə', R.hazir ? 'bu rəqəmlərlə hesablamaq olmur' : R.sebeb);
+      if (d.qeyd) { s(''); s('Qeyd', d.qeyd); }
+      var wb1 = XLSX.utils.book_new(), ws1 = XLSX.utils.aoa_to_sheet(rows);
+      ws1['!cols'] = [{ wch: 40 }, { wch: 20 }, { wch: 20 }, { wch: 10 }];
+      XLSX.utils.book_append_sheet(wb1, ws1, 'Büdcə');
+      XLSX.writeFile(wb1, 'HER-Society-budce-' + cari.ad.replace(/[^\wəöüğıçşƏÖÜĞIÇŞİ\- ]+/g, '').trim().replace(/\s+/g, '-') + '.xlsx');
+      return;
+    }
     s('MENYULAR', 'Nəfər', 'AZN'); d.menyular.forEach(function (x) { if (tam(x.say)) s(x.ad + ' (' + reqem(eded(x.qiymet)) + ')', tam(x.say), yuvarla(tam(x.say) * eded(x.qiymet))); }); s('');
     s('KİM NƏ ÖDƏYİR', 'Nəfər', 'AZN');
     s('Tam iştirak haqqı (' + reqem(eded(d.haqq)) + ')', tam(q.tam), yuvarla(r.gelirTam));
@@ -456,8 +629,7 @@
     s('Yemək və içki', '', yuvarla(r.yemek)); s('Servis haqqı (' + reqem(eded(d.servis_faiz)) + '%)', '', yuvarla(r.servis));
     s('Minimum məbləğə çatdırma', '', yuvarla(r.minFerq)); s('Digər xərclər', '', yuvarla(r.diger));
     s('Ümumi xərc', '', yuvarla(r.xerc)); s('Sponsor dəstəyi', '', yuvarla(r.sponsor)); s('Ümumi gəlir', '', yuvarla(r.gelir));
-    s(r.qalan >= 0 ? 'Qalan' : 'Çatışmayan', '', yuvarla(r.qalan)); s('Bir nəfərə düşən xərc', '', yuvarla(r.adamBasi));
-    s('Zərərsizlik üçün iştirak haqqı', '', r.zHaqq == null ? '' : yuvarla(r.zHaqq));
+    s(r.qalan >= 0 ? 'Qalan' : 'Çatışmayan', '', yuvarla(r.qalan));
     if (d.qeyd) { s(''); s('Qeyd', d.qeyd); }
     var wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(rows);
     ws['!cols'] = [{ wch: 44 }, { wch: 12 }, { wch: 14 }];
