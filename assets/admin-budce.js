@@ -45,16 +45,19 @@
 
   /* ---------- Hesablama ---------- */
   function bosData() {
-    return { nov: 'plan', rejim: 'deqiq', haqq: 0, servis_faiz: 0, min_mebleg: 0, menyular: [], qrup: { tam: 0, menyu: 0, menyu_id: '', endirim: 0, endirim_mebleg: 0, pulsuz: 0 },
-      plan: { menyu_id: '', adam_min: 0, adam_max: 0, men_min: 0, men_max: 0, end_min: 0, end_max: 0, end_mebleg: 0, pulsuz: 0, ehtiyat: 10, haqq_oz: 0 },
+    return { nov: 'plan', rejim: 'deqiq', haqq: 0, servis_faiz: 0, min_mebleg: 0, menyular: [], qrup: { tam: 0, menyu: 0, menyu_id: '', endirim: 0, endirim_mebleg: 0, endirim_faiz: 0, pulsuz: 0 },
+      plan: { menyu_id: '', adam_min: 0, adam_max: 0, men_min: 0, men_max: 0, end_min: 0, end_max: 0, end_mebleg: 0, end_faiz: 0, pulsuz: 0, ehtiyat: 10, haqq_oz: 0 },
       xercler: [], sponsor: 0, qeyd: '' };
   }
   // Köhnə hesablamalarda olmayan sahələri doldurur (heç nəyi silmir)
   function tamamla(d) {
     var b = bosData();
     d = Object.assign(b, d || {});
-    d.qrup = Object.assign(bosData().qrup, d.qrup || {});
-    d.plan = Object.assign(bosData().plan, d.plan || {});
+    var q0 = (d.qrup || {}), p0 = (d.plan || {});
+    d.qrup = Object.assign(bosData().qrup, q0);
+    d.plan = Object.assign(bosData().plan, p0);
+    if (q0.endirim_faiz == null && eded(q0.endirim_mebleg) > 0 && eded(d.haqq) > 0)
+      d.qrup.endirim_faiz = Math.max(0, Math.round((1 - eded(q0.endirim_mebleg) / eded(d.haqq)) * 10000) / 100);
     if (d.rejim !== 'plan') d.rejim = 'deqiq';
     return d;
   }
@@ -68,6 +71,7 @@
     var ar = function (a, b) { a = tam(a); b = tam(b); return [Math.min(a, b || a), Math.max(a, b || a)]; };
     R.A = ar(p.adam_min, p.adam_max); R.M = ar(p.men_min, p.men_max); R.E = ar(p.end_min, p.end_max); R.P = tam(p.pulsuz);
     R.eht = Math.max(0, eded(p.ehtiyat)) / 100;
+    var endF = Math.min(100, Math.max(0, eded(p.end_faiz))) / 100; R.endF = endF;
     if (!mq) { R.sebeb = 'Menyunu seçin.'; return R; }
     if (!R.A[0]) { R.sebeb = 'Gələcək adam sayını yazın (məs. 35 – 45).'; return R; }
     var kunc = [];
@@ -77,7 +81,7 @@
       var yem = k.N * R.qiy, s = yem * sv, mf = Math.max(0, eded(d.min_mebleg) - yem - s), dg = 0;
       (d.xercler || []).forEach(function (x) { dg += x.adambasi ? eded(x.mebleg) * k.N : eded(x.mebleg); });
       var xerc = yem + s + mf + dg, tamO = Math.max(0, k.N - k.M - k.E - R.P);
-      var gelir = tamO * H + k.M * R.menyuOdenis + k.E * eded(p.end_mebleg) + eded(d.sponsor);
+      var gelir = tamO * H + k.M * R.menyuOdenis + k.E * H * (1 - endF) + eded(d.sponsor);
       return { xerc: xerc, gelir: gelir, qalan: gelir - xerc, k: k, yem: yem, servis: s, minFerq: mf, tamO: tamO, H: H };
     };
     R.netice = function (H) {
@@ -112,7 +116,8 @@
     r.menyuQiymeti = mq ? eded(mq.qiymet) * (1 + eded(d.servis_faiz) / 100) : 0;
     r.gelirTam = tam(q.tam) * eded(d.haqq);
     r.gelirMenyu = tam(q.menyu) * r.menyuQiymeti;
-    r.gelirEndirim = tam(q.endirim) * eded(q.endirim_mebleg);
+    r.endirimli = eded(d.haqq) * (1 - Math.min(100, Math.max(0, eded(q.endirim_faiz))) / 100);
+    r.gelirEndirim = tam(q.endirim) * r.endirimli;
     r.sponsor = eded(d.sponsor);
     r.gelir = r.gelirTam + r.gelirMenyu + r.gelirEndirim + r.sponsor;
     r.qalan = r.gelir - r.xerc;
@@ -261,7 +266,7 @@
         araliqSahe('adam', 'Gələcək adam sayı', 'hamısı birlikdə') +
         araliqSahe('men', 'Yalnız menyu qiymətini ödəyənlər', '') +
         araliqSahe('end', 'Endirimli', '') +
-        '<div class="sahe" id="bdPEndMebQutu"><label for="bdPEndMeb">Endirimli məbləğ (AZN, bir nəfər)</label><input id="bdPEndMeb" inputmode="decimal" value="' + giris(d.plan.end_mebleg || '') + '" placeholder="0"></div>' +
+        '<div class="bd-qrup" id="bdPEndMebQutu"><label for="bdPEndMeb">Endirim <small>(iştirak haqqından neçə faiz az)</small></label><input id="bdPEndMeb" inputmode="decimal" value="' + giris(d.plan.end_faiz || '') + '" placeholder="məs. 50"><span>%</span></div>' +
         '<div class="bd-qrup"><label for="bdPPul">Ödənişsiz <small>(aparıcılar, qonaq, fotoqraf…)</small></label><input id="bdPPul" inputmode="numeric" value="' + giris(d.plan.pulsuz || '') + '" placeholder="0"><span>nəfər</span></div>' +
         '<div class="bd-qrup"><label for="bdPEht">Ehtiyat <small>(gözlənilməz xərclər üçün, xərcin faizi)</small></label><input id="bdPEht" inputmode="decimal" value="' + giris(d.plan.ehtiyat) + '" placeholder="0"><span>%</span></div>' +
       '</div>' +
@@ -273,7 +278,7 @@
         '<div class="bd-qrup"><label for="bdQMenyu">Yalnız menyu qiymətini ödəyənlər</label><input id="bdQMenyu" inputmode="numeric" value="' + giris(d.qrup.menyu) + '" placeholder="0"><span>nəfər</span></div>' +
         '<div class="sahe" id="bdQMenyuSecQutu"><label for="bdQMenyuSec">Onlar hansı menyunun qiymətini ödəyir</label><select id="bdQMenyuSec"></select></div>' +
         '<div class="bd-qrup"><label for="bdQEnd">Endirimli</label><input id="bdQEnd" inputmode="numeric" value="' + giris(d.qrup.endirim) + '" placeholder="0"><span>nəfər</span></div>' +
-        '<div class="sahe" id="bdQEndMebQutu"><label for="bdQEndMeb">Endirimli məbləğ (AZN, bir nəfər)</label><input id="bdQEndMeb" inputmode="decimal" value="' + giris(d.qrup.endirim_mebleg) + '" placeholder="0"></div>' +
+        '<div class="bd-qrup" id="bdQEndMebQutu"><label for="bdQEndMeb">Endirim <small>(iştirak haqqından neçə faiz az)</small></label><input id="bdQEndMeb" inputmode="decimal" value="' + giris(d.qrup.endirim_faiz || '') + '" placeholder="məs. 50"><span>%</span></div>' +
         '<div class="bd-qrup"><label for="bdQPul">Ödənişsiz <small>(aparıcılar, qonaq, fotoqraf…)</small></label><input id="bdQPul" inputmode="numeric" value="' + giris(d.qrup.pulsuz) + '" placeholder="0"><span>nəfər</span></div>' +
         '<p id="bdUygun" class="xeberdarliq" hidden></p>' +
       '</div>' +
@@ -306,7 +311,7 @@
         el('bdP_' + n + '_' + s).addEventListener('input', function () { d.plan[n + '_' + s] = tam(this.value); deyis(); });
       });
     });
-    el('bdPEndMeb').addEventListener('input', function () { d.plan.end_mebleg = eded(this.value); deyis(); });
+    el('bdPEndMeb').addEventListener('input', function () { d.plan.end_faiz = Math.min(100, eded(this.value)); deyis(); });
     el('bdPPul').addEventListener('input', function () { d.plan.pulsuz = tam(this.value); deyis(); });
     el('bdPEht').addEventListener('input', function () { d.plan.ehtiyat = Math.min(100, eded(this.value)); deyis(); });
     el('bdPOz').addEventListener('input', function () { d.plan.haqq_oz = eded(this.value); deyis(); });
@@ -325,7 +330,7 @@
     bag('bdQTam', function (v) { d.qrup.tam = tam(v); });
     bag('bdQMenyu', function (v) { d.qrup.menyu = tam(v); });
     bag('bdQEnd', function (v) { d.qrup.endirim = tam(v); });
-    bag('bdQEndMeb', function (v) { d.qrup.endirim_mebleg = eded(v); });
+    bag('bdQEndMeb', function (v) { d.qrup.endirim_faiz = Math.min(100, eded(v)); });
     bag('bdQPul', function (v) { d.qrup.pulsuz = tam(v); });
     bag('bdServis', function (v) { d.servis_faiz = Math.min(100, eded(v)); });
     bag('bdMin', function (v) { d.min_mebleg = eded(v); });
@@ -463,7 +468,7 @@
     s('Ümumi xərc', pul(r.xerc), 'cem');
     if (r.gelirTam) s('Tam iştirak haqqı (' + tam(q.tam) + ' × ' + reqem(eded(d.haqq)) + ')', pul(r.gelirTam));
     if (r.gelirMenyu) s('Menyu qiyməti ödəyənlər (' + tam(q.menyu) + ' × ' + reqem(r.menyuQiymeti) + ')', pul(r.gelirMenyu));
-    if (r.gelirEndirim) s('Endirimli (' + tam(q.endirim) + ' × ' + reqem(eded(q.endirim_mebleg)) + ')', pul(r.gelirEndirim));
+    if (r.gelirEndirim) s('Endirimli, ' + reqem(eded(q.endirim_faiz)) + '% (' + tam(q.endirim) + ' × ' + reqem(r.endirimli) + ')', pul(r.gelirEndirim));
     if (r.sponsor) s('Sponsor dəstəyi', pul(r.sponsor));
     s('Ümumi gəlir', pul(r.gelir), 'cem');
     s(r.qalan >= 0 ? 'Qalan' : 'Çatışmayan', pul(r.qalan), 'esas' + (r.qalan < 0 ? ' menfi' : ''));
@@ -491,7 +496,7 @@
       h += '<p class="bd-hal-alt">Kim nə ödəyir</p>';
       h += setir(S.tamO + ' nəfər — tam haqq', S.tamO + ' × ' + pul(S.H), pul(S.tamO * S.H));
       if (k.M) h += setir(k.M + ' nəfər — yalnız menyu', k.M + ' × ' + pul(R.menyuOdenis), pul(k.M * R.menyuOdenis));
-      if (k.E) h += setir(k.E + ' nəfər — endirimli', k.E + ' × ' + pul(eded(p.end_mebleg)), pul(k.E * eded(p.end_mebleg)));
+      if (k.E) h += setir(k.E + ' nəfər — endirimli (' + reqem(eded(p.end_faiz)) + '%)', k.E + ' × ' + pul(S.H * (1 - R.endF)), pul(k.E * S.H * (1 - R.endF)));
       if (R.P) h += setir(R.P + ' nəfər — ödənişsiz', '', pul(0));
       if (eded(d.sponsor)) h += setir('Sponsor dəstəyi', '', pul(eded(d.sponsor)));
       h += setir('Cəmi gəlir', k.N + ' nəfər', pul(S.gelir), 'cem');
@@ -634,7 +639,7 @@
       s('Menyu: ' + (R.menyuAd || '—'), '', '', yuvarla(R.qiy));
       if (R.hazir) {
         s('Gələcək adam sayı', R.A[0], R.A[1]); s('Yalnız menyu qiymətini ödəyənlər', R.M[0], R.M[1]); s('Endirimli', R.E[0], R.E[1]);
-        s('Endirimli məbləğ (AZN)', '', '', yuvarla(eded(p.end_mebleg))); s('Ödənişsiz', R.P); s('Ehtiyat (%)', eded(p.ehtiyat)); s('');
+        s('Endirim (%)', '', '', eded(p.end_faiz)); s('Ödənişsiz', R.P); s('Ehtiyat (%)', eded(p.ehtiyat)); s('');
       }
       s('DİGƏR XƏRCLƏR', '', 'AZN'); d.xercler.forEach(function (x) { s(x.ad + (x.adambasi ? ' (adambaşı)' : ''), '', yuvarla(eded(x.mebleg))); });
       s('Servis haqqı (%)', '', eded(d.servis_faiz)); s('Minimum məbləğ', '', yuvarla(eded(d.min_mebleg))); s('Sponsor dəstəyi', '', yuvarla(eded(d.sponsor))); s('');
@@ -654,7 +659,7 @@
     s('KİM NƏ ÖDƏYİR', 'Nəfər', 'AZN');
     s('Tam iştirak haqqı (' + reqem(eded(d.haqq)) + ')', tam(q.tam), yuvarla(r.gelirTam));
     s('Yalnız menyu qiyməti (' + reqem(r.menyuQiymeti) + ')', tam(q.menyu), yuvarla(r.gelirMenyu));
-    s('Endirimli (' + reqem(eded(q.endirim_mebleg)) + ')', tam(q.endirim), yuvarla(r.gelirEndirim));
+    s('Endirimli, ' + reqem(eded(q.endirim_faiz)) + '% (' + reqem(r.endirimli) + ')', tam(q.endirim), yuvarla(r.gelirEndirim));
     s('Ödənişsiz', tam(q.pulsuz), 0); s('');
     s('DİGƏR XƏRCLƏR', '', 'AZN'); d.xercler.forEach(function (x) { s(x.ad + (x.adambasi ? ' (adambaşı ' + reqem(eded(x.mebleg)) + ')' : ''), '', yuvarla(x.adambasi ? eded(x.mebleg) * r.adam : eded(x.mebleg))); }); s('');
     s('NƏTİCƏ', '', 'AZN');
