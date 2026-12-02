@@ -10,6 +10,7 @@ Bu qovluq Supabase-dəki (layihə `bxykddiqsxwnwfrgnutm`) canlı bazanın tam t�
 | `04_avtomatik_isler.sql` | Gecə nüsxələri, Drive köçürmə, təmizlik (pg_cron) |
 | `05_veziyyetler.sql` | Şəklin vəziyyəti, görüşün mərhələsi, icazə qeydi, vəziyyət hesabatı |
 | `06_albom_bir_acik.sql` | Eyni anda yalnız bir açıq albom (bazada qayda) və `albom_ac()` |
+| `10_muracietler.sql` | İştirak müraciətləri (saytdan forma → admin: təsdiq / ödənildi → kartlar / ləğv), görüşdə qiymət, yer sayı, “yerlər dolub”; admin telefonuna bildiriş (gizli.push, gizli.push_abune, `bildiris` funksiyası) |
 | `09_budce.sql` | Büdcə: məkanlar, menyular, hesablamalar, hesablamanın tarixçəsi (yalnız adminlər; silmə icazəsi yoxdur) |
 
 Köhnə `001_quruluş.sql` və `002_rey_formasi.sql` tarixçə üçün qalır; hazırkı vəziyyət bu qovluqdadır.
@@ -18,6 +19,7 @@ Köhnə `001_quruluş.sql` və `002_rey_formasi.sql` tarixçə üçün qalır; h
 
 - **Şəkil** — `veziyyet(photos)`: `icaze_gozleyir` → `hazir` → `drive` / `endirilib` → `saytda`. Qayda: icazəsiz şəkil sayta çıxa bilməz (`photos_sayt_ucun_icaze`).
 - **Görüş** — `merhele(events)`: `gizli` | `silinib` | `gelecek` | `bu_gun` | `kecib` (30 gün) | `arxiv`.
+- **Müraciət** — `yeni` → `tesdiq` (ödəniş gözlənilir) → `odenildi` (hər ad üçün kart yaranır, `tickets.muraciet_id`) / `legv` (kartlar `revoked`, silinmir). `muraciet_berpa` əvvəlki statusa qaytarır.
 - **Kart** — gözlənilir / gəlib / ləğv (ləğvdən əvvəl gəlmiş ola bilər — giriş qeydi saxlanır).
 - **Giriş** — `door_active` + kod; giriş qeydi cavabları: `ok`, `artiq`, `legv`, `yoxdur`, `kod`.
 - **Albom** — `albom_ac(ev, ac)`: `acildi` | `baglandi` | `gizli` | `silinib` | `tapilmadi`. Bazada qayda: eyni anda ən çox bir açıq albom (`events_yalniz_bir_acik_albom`).
