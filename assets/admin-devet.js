@@ -35,7 +35,7 @@
         var s = say[g.id] || { kart: 0, gelen: 0 }, gelecek = new Date(g.starts_at).getTime() >= indi;
         return '<button type="button" class="ev-setir" data-ev="' + g.id + '"><span class="sol"><span class="tarix-et">' + tarix(g) + (gelecek ? '' : ' · keçmiş') + '</span>' +
           '<b>' + e(g.title) + '</b><span>' + e(g.guest_name || g.topic || '') + '</span>' +
-          (yeniM[g.id] ? '<span class="nisan dolu" style="align-self:flex-start;margin-top:6px">' + yeniM[g.id] + ' yeni müraciət</span>' : '') + '</span>' +
+          (yeniM[g.id] && gelecek ? '<span class="nisan dolu" style="align-self:flex-start;margin-top:6px">' + yeniM[g.id] + ' yeni müraciət</span>' : '') + '</span>' +
           '<span class="say">' + s.gelen + '/' + s.kart + '<small>gəlib / kart</small></span></button>';
       }).join('') || '<p class="bos-qeyd">Əvvəlcə Görüşlər bölməsində görüş əlavə edin.</p>';
       if (window.mrTabSay) window.mrTabSay();
@@ -57,11 +57,31 @@
     el('kartNetice').hidden = true; el('kXeta').hidden = true; el('kartAcilan').open = false; el('girisAcilan').open = false; el('kAd').value = ''; el('dvAxtar').value = ''; axtaris = '';
     girisVeziyyeti();
     biletleriYukle();
-    if (window.mrYukle) window.mrYukle(cari);
+    // Müraciətlər yalnız tarixi keçməmiş görüşlərdə
+    var gelecek = new Date(cari.starts_at).getTime() >= Date.now() - 6 * 3600e3;
+    el('dvSec').hidden = !gelecek; secToxunub = false; el('dvSecMr').textContent = '';
+    dvSec('qn');
+    if (gelecek && window.mrYukle) window.mrYukle(cari);
     window.scrollTo(0, 0);
   }
 
   window.dvBiletleriYenile = function () { if (cari) biletleriYukle(); };
+  /* ---------- Müraciətlər / Qonaqlar keçidi (eyni anda biri açıq) ---------- */
+  var secToxunub = false;
+  function dvSec(ad) {
+    if (el('dvSec').hidden) ad = 'qn';
+    document.querySelectorAll('[data-dvsec]').forEach(function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-dvsec') === ad)); });
+    document.querySelectorAll('[data-dvbolme]').forEach(function (p) { p.hidden = p.getAttribute('data-dvbolme') !== ad; });
+  }
+  el('dvSec').addEventListener('click', function (x) {
+    var b = x.target.closest('[data-dvsec]'); if (!b) return;
+    secToxunub = true; dvSec(b.getAttribute('data-dvsec'));
+  });
+  // admin-muraciet.js yükləyəndən sonra çağırır: yeni müraciət varsa və admin hələ seçməyibsə, Müraciətlər açılır
+  window.dvMrSay = function (yeni) {
+    el('dvSecMr').textContent = yeni ? yeni + ' yeni' : '';
+    if (!secToxunub && yeni) dvSec('mr');
+  };
   function biletleriYukle() {
     return db.from('tickets').select('id,num,name,code,secret,revoked,checked_in_at,checked_in_via,created_by,created_at').eq('event_id', cari.id).order('num').then(function (r) {
       if (r.error) throw r.error;
@@ -70,6 +90,7 @@
       var gelen = aktiv.filter(function (b) { return b.checked_in_at; }).length;
       var legvGelen = biletler.filter(function (b) { return b.revoked && b.checked_in_at; }).length;
       el('dvStat').textContent = gelen + ' / ' + aktiv.length + ' gəlib' + (biletler.length > aktiv.length ? ' · ' + (biletler.length - aktiv.length) + ' kart ləğv olunub' : '') + (legvGelen ? ' (' + legvGelen + ' nəfər ləğvdən əvvəl daxil olmuşdu)' : '');
+      el('dvSecQn').textContent = gelen + '/' + aktiv.length;
       el('kNum').value = biletler.reduce(function (m, b) { return Math.max(m, b.num); }, 0) + 1;
       qonaqlariCiz();
     }).catch(xeta);

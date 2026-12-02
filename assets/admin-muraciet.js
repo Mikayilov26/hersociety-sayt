@@ -6,8 +6,9 @@
   var el = function (id) { return document.getElementById(id); };
   if (!db || !el('mrPanel')) return;
 
-  var ev = null, list = [], kartlar = {}, filtr = 'hamisi';
-  var STATUS = { yeni: 'Yeni müraciət', tesdiq: 'Ödəniş gözlənilir', odenildi: 'Ödənilib', legv: 'Ləğv edilib' };
+  var ev = null, list = [], kartlar = {}, filtr = 'hamisi', acik = null, ilk = true;
+  var STATUS = { yeni: 'Yeni', tesdiq: 'Ödəniş gözlənilir', odenildi: 'Ödənilib', legv: 'Ləğv edilib' };
+  var FILTR = { yeni: 'Yeni', tesdiq: 'Gözləyir', odenildi: 'Ödənilib', legv: 'Ləğv', hamisi: 'Hamısı' };
   var SEBEBLER = [
     ['dolub', 'Yerlər dolub'],
     ['legv', 'Görüş ləğv olundu'],
@@ -73,9 +74,9 @@
 
   /* ---------- Yükləmə ---------- */
   window.mrYukle = function (g) {
-    ev = g; filtr = 'hamisi';
+    ev = g; filtr = 'hamisi'; acik = null; ilk = true; list = [];
     el('mrDolub').checked = !!g.seats_full;
-    document.querySelectorAll('#mrFiltr [data-mf]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mf') === 'hamisi')); });
+    el('mrSiyahi').innerHTML = ''; el('mrXulase').textContent = 'Yüklənir…';
     yukle();
   };
   function yukle() {
@@ -102,18 +103,27 @@
       if (m.status === 'odenildi' && cem(m) != null) gelir += cem(m);
     });
     var ayrilan = nefer.tesdiq + nefer.odenildi;
+    if (ilk) { ilk = false; filtr = say.yeni ? 'yeni' : 'hamisi'; }
+    document.querySelectorAll('#mrFiltr [data-mf]').forEach(function (b) {
+      var k = b.getAttribute('data-mf'), n = k === 'hamisi' ? list.length : say[k];
+      b.setAttribute('aria-pressed', String(k === filtr));
+      b.textContent = FILTR[k] + (n ? ' · ' + n : '');
+      b.hidden = k !== 'hamisi' && k !== filtr && !n;
+    });
+    if (window.dvMrSay) window.dvMrSay(say.yeni);
     el('mrXulase').innerHTML = list.length ?
-      '<b>' + say.yeni + '</b> yeni · <b>' + say.tesdiq + '</b> ödəniş gözləyir · <b>' + say.odenildi + '</b> ödənilib (' + nefer.odenildi + ' nəfər' + (gelir ? ', ' + azn(gelir) : '') + ')' +
-      (say.legv ? ' · ' + say.legv + ' ləğv' : '') +
-      (ev.capacity ? '<br>Ayrılan yer: <b>' + ayrilan + ' / ' + ev.capacity + '</b>' + (ayrilan >= ev.capacity && !ev.seats_full ? ' — yerlər dolubsa, aşağıdakı qutunu işarələyin.' : '') : '')
+      'Ödənilib: <b>' + nefer.odenildi + ' nəfər</b>' + (gelir ? ' · ' + azn(gelir) : '') +
+      (ev.capacity ? ' · Ayrılan yer: <b>' + ayrilan + '/' + ev.capacity + '</b>' : '') +
+      (ev.capacity && ayrilan >= ev.capacity && !ev.seats_full ? '<br><i>Yerlər dolubsa, aşağıdakı qutunu işarələyin.</i>' : '')
       : 'Hələ müraciət yoxdur. Saytda növbəti görüş kartında “İştirak etmək istəyirəm” düyməsi var.';
+    el('mrFiltr').hidden = !list.length;
     var g = list.filter(function (m) { return filtr === 'hamisi' || m.status === filtr; });
     el('mrSiyahi').innerHTML = g.map(kartHtml).join('') || (list.length ? '<p class="bos-qeyd">Bu bölmədə müraciət yoxdur.</p>' : '');
     if (window.mrTabSay) window.mrTabSay();
   }
 
   function kartHtml(m) {
-    var c = cem(m), iz = [];
+    var c = cem(m), iz = [], n = m.adlar.length, ac = acik === m.id;
     if (m.odenis_mesaj_at) iz.push('Ödəniş mesajı: ' + vaxt(m.odenis_mesaj_at));
     if (m.odenildi_at) iz.push('Ödənilib: ' + vaxt(m.odenildi_at));
     if (m.kart_mesaj_at) iz.push('Kart göndərilib: ' + vaxt(m.kart_mesaj_at));
@@ -124,15 +134,21 @@
     if (m.status === 'odenildi') d.push(['kart', m.kart_mesaj_at ? 'Kartları yenidən göndər' : 'Kartları göndər', m.kart_mesaj_at ? '' : 'dolu'], ['legv', 'Ləğv et', 'tehlike']);
     if (m.status === 'legv') d.push(['legvmesaj', 'Ləğv mesajını aç', ''], ['berpa', 'Bərpa et', '']);
     var kartSay = (kartlar[m.id] || []).length;
-    return '<div class="mr-kart mr-' + m.status + '">' +
-      '<div class="mr-ust"><span class="nisan' + (m.status === 'yeni' ? ' dolu' : m.status === 'odenildi' ? ' yasil' : '') + '">' + STATUS[m.status] + (m.status === 'odenildi' && !m.kart_mesaj_at ? ' · kart göndərilməyib' : '') + '</span>' +
-      '<span class="mr-vaxt">' + vaxt(m.created_at) + '</span></div>' +
-      '<div class="mr-adlar">' + m.adlar.map(function (a) { return e(a); }).join('<br>') + '</div>' +
-      '<div class="mr-alt"><a href="' + waLink(m.telefon, '') + '" target="_blank" rel="noopener">' + nomreGoster(m.telefon) + '</a> · ' + m.adlar.length + ' nəfər' + (c != null ? ' · ' + azn(c) : '') +
-      (kartSay ? ' · ' + kartSay + ' kart' : '') + '</div>' +
-      (m.legv_sebebi ? '<div class="mr-alt">Səbəb: ' + e(m.legv_sebebi) + '</div>' : '') +
-      (iz.length ? '<div class="mr-iz">' + iz.join(' · ') + '</div>' : '') +
-      '<div class="duymeler">' + d.map(function (x) { return '<button class="duyme kicik ' + x[2] + '" type="button" data-mr="' + x[0] + '" data-id="' + m.id + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+    var nisan = STATUS[m.status] + (m.status === 'odenildi' && !m.kart_mesaj_at ? ' · kart göndərilməyib' : '');
+    return '<div class="mr-kart mr-' + m.status + (ac ? ' acik' : '') + '">' +
+      '<button type="button" class="mr-bas" data-ac="' + m.id + '" aria-expanded="' + ac + '">' +
+        '<span class="mr-ad">' + e(m.adlar[0]) + (n > 1 ? ' <small>+' + (n - 1) + '</small>' : '') + '</span>' +
+        '<span class="mr-yan">' + (c != null ? azn(c) : n + ' nəfər') + '</span>' +
+        '<span class="mr-st"><span class="nisan' + (m.status === 'yeni' ? ' dolu' : m.status === 'odenildi' ? ' yasil' : '') + '">' + nisan + '</span><span class="mr-vaxt">' + vaxt(m.created_at) + '</span></span>' +
+        '<svg class="mr-ox" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>' +
+      '</button>' +
+      (ac ? '<div class="mr-ic">' +
+        (n > 1 ? '<div class="mr-adlar">' + m.adlar.map(function (a) { return e(a); }).join('<br>') + '</div>' : '') +
+        '<div class="mr-alt"><a href="' + waLink(m.telefon, '') + '" target="_blank" rel="noopener">' + nomreGoster(m.telefon) + '</a> · ' + n + ' nəfər' + (c != null ? ' · ' + azn(c) : '') + (kartSay ? ' · ' + kartSay + ' kart' : '') + '</div>' +
+        (m.legv_sebebi ? '<div class="mr-alt">Səbəb: ' + e(m.legv_sebebi) + '</div>' : '') +
+        (iz.length ? '<div class="mr-iz">' + iz.join(' · ') + '</div>' : '') +
+        '<div class="duymeler">' + d.map(function (x) { return '<button class="duyme kicik ' + x[2] + '" type="button" data-mr="' + x[0] + '" data-id="' + m.id + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+      '</div>' : '') +
       '</div>';
   }
 
@@ -170,6 +186,8 @@
   function onizleSahe(metn) { return '<div class="sahe"><label for="mrMetn">WhatsApp mesajı (dəyişə bilərsiniz)</label><textarea id="mrMetn" rows="10">' + e(metn) + '</textarea></div>'; }
 
   el('mrSiyahi').addEventListener('click', function (x) {
+    var t = x.target.closest('[data-ac]');
+    if (t) { var id = t.getAttribute('data-ac'); acik = acik === id ? null : id; ciz(); return; }
     var b = x.target.closest('[data-mr]'); if (!b) return;
     var m = list.filter(function (k) { return k.id === b.getAttribute('data-id'); })[0]; if (!m) return;
     var a = b.getAttribute('data-mr');
