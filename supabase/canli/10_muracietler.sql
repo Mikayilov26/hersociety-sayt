@@ -77,7 +77,7 @@ begin
     a := a || x;
   end loop;
   if cardinality(a) < 1 or cardinality(a) > 5 then return 'ad'; end if;
-  if not exists (select 1 from public.events e where e.id = ev and e.published and e.deleted_at is null and e.starts_at > now()) then return 'bagli'; end if;
+  if not exists (select 1 from public.events e where e.id = ev and e.deleted_at is null and e.starts_at > now()) then return 'bagli'; end if;
   if exists (select 1 from public.events e where e.id = ev and e.seats_full) then return 'dolub'; end if;
   if exists (select 1 from public.muracietler m where m.event_id = ev and m.telefon = t and m.status <> 'legv') then return 'artiq'; end if;
   if (select count(*) from public.muracietler m where m.created_at > now() - interval '10 minutes') >= 40 then return 'cox'; end if;
@@ -263,3 +263,24 @@ $function$;
 -- Admin (authenticated) sütun icazələri
 grant select (price, capacity, seats_full) on public.events to authenticated;
 grant select (muraciet_id) on public.tickets to authenticated;
+
+-- ---------- 2 dekabr (gec): xüsusi link + silinmə qaydası ----------
+-- Müraciəti olan görüş birdəfəlik silinmir (müraciət qeydləri qalır)
+CREATE OR REPLACE FUNCTION ehtiyat.temizle()
+ RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path TO ''
+AS $function$
+  delete from public.events e where e.deleted_at < now() - interval '30 days'
+    and not exists (select 1 from public.photos p where p.event_id = e.id)
+    and not exists (select 1 from public.muracietler m where m.event_id = e.id);
+$function$;
+
+-- Xüsusi link (hersociety.az/?g=<id>): gizli görüş də yalnız linki olana görünür
+create or replace function public.xususi_gorus(ev uuid)
+returns jsonb language sql stable security definer set search_path to '' as $$
+  select jsonb_build_object('id', e.id, 'title', e.title, 'topic', e.topic, 'guest_name', e.guest_name, 'guest_title', e.guest_title,
+    'starts_at', e.starts_at, 'time_tbd', e.time_tbd, 'venue', e.venue, 'venue_detail', e.venue_detail, 'seats_full', e.seats_full)
+  from public.events e where e.id = ev and e.deleted_at is null and e.starts_at > now();
+$$;
+revoke all on function public.xususi_gorus(uuid) from public;
+grant execute on function public.xususi_gorus(uuid) to anon, authenticated;
+-- muraciet_gonder: "e.published" şərti çıxarıldı — gizli görüşə yalnız xüsusi link ilə müraciət olunur (id başqa yerdə görünmür)

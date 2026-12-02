@@ -158,6 +158,7 @@
         '<button class="duyme kicik" type="button" data-redakte="' + g.id + '">Düzəlt</button>' +
         '<button class="duyme kicik" type="button" data-sekiller="' + g.id + '">Şəkillər</button>' +
         '<button class="duyme kicik" type="button" data-video="' + g.id + '">Anons videosu</button>' +
+        (gelecek ? '<button class="duyme kicik" type="button" data-xususi="' + g.id + '">Xüsusi link</button>' : '') +
         '<button class="duyme kicik tehlike" type="button" data-sil="' + g.id + '">Sil</button>' +
         '</div></div></details>';
     }).join('') || '<p class="bos-qeyd">Hələ görüş yoxdur.</p>';
@@ -165,7 +166,7 @@
 
   el('gorusSiyahi').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
-    var id = b.getAttribute('data-albom') || b.getAttribute('data-rey') || b.getAttribute('data-redakte') || b.getAttribute('data-sekiller') || b.getAttribute('data-video') || b.getAttribute('data-sil');
+    var id = b.getAttribute('data-albom') || b.getAttribute('data-rey') || b.getAttribute('data-redakte') || b.getAttribute('data-sekiller') || b.getAttribute('data-video') || b.getAttribute('data-sil') || b.getAttribute('data-xususi');
     var g = gorusler.filter(function (x) { return x.id === id; })[0]; if (!g) return;
     if (b.hasAttribute('data-albom')) albomAcBagla(g);
     if (b.hasAttribute('data-rey')) reyAcBagla(g);
@@ -173,7 +174,30 @@
     if (b.hasAttribute('data-sekiller')) { el('aGorus').value = g.id; tab('albom'); }
     if (b.hasAttribute('data-video')) videoAc(g);
     if (b.hasAttribute('data-sil')) gorusSil(g);
+    if (b.hasAttribute('data-xususi')) xususiLink(g);
   });
+
+  // Xüsusi link: görüş gizli olsa da, linki açan onu saytda görür və müraciət edə bilər
+  function xususiLink(g) {
+    var link = 'https://hersociety.az/?g=' + g.id;
+    el('mrmBasliq').textContent = 'Xüsusi link';
+    el('mrmIc').innerHTML = '<p>' + (g.published ? 'Bu görüş saytda hamıya görünür. Link onu birbaşa açır.' : '<b>Görüş gizlidir.</b> Saytı adi açanlar onu görmür — yalnız bu linki açanlar görür və müraciət edə bilir.') + '</p>' +
+      '<p class="linkqutu" style="word-break:break-all">' + link + '</p>' +
+      '<p style="font-size:16px;font-style:italic">Əvvəlcədən seçilmiş qrupa göndərmək və ya özünüz sınamaq üçün. Saytda kartın üstündə “Xüsusi dəvət” yazılır.</p>';
+    el('mrmDuymeler').innerHTML = '<button class="duyme dolu" type="button" data-x="ac">Linki aç</button><button class="duyme" type="button" data-x="paylas">Göndər / kopyala</button><button class="duyme" type="button" data-x="bagla">Bağla</button>';
+    el('mrModal').hidden = false;
+    el('mrmDuymeler').onclick = function (x) {
+      var t = x.target.closest('[data-x]'); if (!t) return;
+      var a = t.getAttribute('data-x');
+      if (a === 'ac') { var w = window.open(link, '_blank'); if (!w) location.href = link; }
+      if (a === 'paylas') {
+        if (navigator.share) navigator.share({ title: g.title, url: link }).catch(function () {});
+        else if (navigator.clipboard) navigator.clipboard.writeText(link).then(function () { bildir('Link kopyalandı.'); });
+        return;
+      }
+      el('mrModal').hidden = true;
+    };
+  }
 
   function albomAcBagla(g) {
     var ac = !g.album_open;

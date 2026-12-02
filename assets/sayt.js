@@ -10,6 +10,10 @@
   ];
 
   var gorusler = [], sekiller = [], acikGorus = null, yuklendi = false;
+  // Xüsusi link (?g=<görüş id>): gizli görüş yalnız bu linki açana növbəti görüş kimi görünür
+  var xususiId = (new URLSearchParams(location.search).get('g') || '').toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(xususiId)) xususiId = '';
+  var xususi = null;
 
   /* ---------- Naviqasiya ---------- */
   var gorunusler = ['ana', 'gorusler', 'haqqimizda', 'albom'];
@@ -71,6 +75,7 @@
     }
     var t = HS.hisseler(g.starts_at), e = HS.esc;
     k.innerHTML = '<div class="devet"><div class="devet-ic">' +
+      (g === xususi ? '<div class="xususi-qeyd"><b>Xüsusi dəvət</b><span>yalnız dəvət olunan qonaqlar üçün</span></div>' : '') +
       '<p class="etiket" lang="en">HER Society presents</p>' +
       '<h3>' + e(g.title) + '</h3>' +
       (g.topic ? '<p class="movzu">' + e(g.topic) + '</p>' : '') +
@@ -168,8 +173,8 @@
   }
 
   function hamisi() {
-    novbetiKart(novbetiVePecmis().gelecek[0]);
-    sxemTedbir(novbetiVePecmis().gelecek[0]);
+    novbetiKart(xususi || novbetiVePecmis().gelecek[0]);
+    sxemTedbir(xususi ? null : novbetiVePecmis().gelecek[0]);
     gorusSiyahi(); qalereyalar(); albomVeziyyeti(); reyVeziyyeti();
   }
 
@@ -207,6 +212,14 @@
     setTimeout(function () { if (!yuklendi) { gorusler = EHTIYAT; hamisi(); } }, 1500);
   }
   yukle();
+  if (xususiId && db) {
+    db.rpc('xususi_gorus', { ev: xususiId }).then(function (r) {
+      if (r.error || !r.data) return;
+      xususi = r.data; xususi.canli = true;
+      hamisi();
+      setTimeout(function () { var k = el('novbetiKart'); if (k && (location.hash || '#ana') === '#ana') k.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
+    });
+  }
 
   /* ---------- Lightbox ---------- */
   var lb = el('lightbox'), lbList = [], lbI = 0;
