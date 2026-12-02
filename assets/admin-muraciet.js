@@ -6,26 +6,40 @@
   var el = function (id) { return document.getElementById(id); };
   if (!db || !el('mrPanel')) return;
 
-  var ev = null, list = [], kartlar = {}, filtr = 'hamisi', acik = null, ilk = true;
-  var STATUS = { yeni: 'Yeni', tesdiq: 'Ödəniş gözlənilir', odenildi: 'Ödənilib', legv: 'Ləğv edilib' };
-  var FILTR = { yeni: 'Yeni', tesdiq: 'Gözləyir', odenildi: 'Ödənilib', legv: 'Ləğv', hamisi: 'Hamısı' };
+  var ev = null, list = [], kartlar = {}, filtr = 'yeni', acik = null, ilk = true;
+  var BASLIQ = { yeni: 'Yeni müraciətlər', tesdiq: 'Ödəniş gözləyənlər', odenildi: 'Ödəniş edənlər', legv: 'Ləğv edilənlər' };
+  var BOS = { yeni: 'Yeni müraciət yoxdur.', tesdiq: 'Ödəniş gözləyən yoxdur.', odenildi: 'Hələ ödəniş edən yoxdur.', legv: 'Ləğv edilən yoxdur.' };
   var SEBEBLER = [
     ['dolub', 'Yerlər dolub'],
     ['legv', 'Görüş ləğv olundu'],
     ['tarix', 'Görüşün tarixi dəyişdi'],
     ['diger', 'Başqa səbəb']
   ];
+  var MOBIL = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
   function bildir(m) { var b = el('bildiris'); b.textContent = m; b.hidden = false; clearTimeout(bildir.t); bildir.t = setTimeout(function () { b.hidden = true; }, 3500); }
   function xeta(x) { console.error(x); bildir('Xəta baş verdi. İnterneti yoxlayıb yenidən cəhd edin.'); }
   function vaxt(iso) { var t = HS.hisseler(iso); return t.gun + ' ' + t.ay + ', ' + t.saat; }
   function nomreGoster(t) { var m = /^\+994(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(t); return m ? '+994 ' + m[1] + ' ' + m[2] + ' ' + m[3] + ' ' + m[4] : t; }
-  function waLink(t, metn) { return 'https://wa.me/' + t.replace(/\D/g, '') + '?text=' + encodeURIComponent(metn); }
+  function waLink(t, metn) { return 'https://wa.me/' + t.replace(/\D/g, '') + (metn ? '?text=' + encodeURIComponent(metn) : ''); }
+  // Telefonda WhatsApp tətbiqi birbaşa açılır (arada brauzer pəncərəsi olmur — panelə "X" ilə qayıtmaq lazım deyil)
+  function waTetbiq(t, metn) { return 'whatsapp://send?phone=' + t.replace(/\D/g, '') + (metn ? '&text=' + encodeURIComponent(metn) : ''); }
   function waAc(t, metn) {
-    var u = waLink(t, metn), w = window.open(u, '_blank');
-    if (!w) location.href = u;
+    if (MOBIL) {
+      var getdi = false, f = function () { if (document.hidden) getdi = true; };
+      document.addEventListener('visibilitychange', f);
+      location.href = waTetbiq(t, metn);
+      // WhatsApp quraşdırılmayıbsa (tətbiq açılmadısa) — adi link
+      setTimeout(function () {
+        document.removeEventListener('visibilitychange', f);
+        if (!getdi && !document.hidden) { var w = window.open(waLink(t, metn), '_blank'); if (!w) location.href = waLink(t, metn); }
+      }, 2500);
+      return;
+    }
+    var w = window.open(waLink(t, metn), '_blank');
+    if (!w) location.href = waLink(t, metn);
   }
-  function qiymet(m) { var q = m.qiymet != null ? +m.qiymet : (ev.price != null ? +ev.price : null); return q; }
+  function qiymet(m) { return m.qiymet != null ? +m.qiymet : (ev.price != null ? +ev.price : null); }
   function cem(m) { var q = qiymet(m); return q == null ? null : Math.round(q * m.adlar.length * 100) / 100; }
   function azn(x) { return (Math.round(x * 100) / 100).toString().replace('.', ',') + ' AZN'; }
   function xanim(m) { return m.adlar[0].split(' ')[0] + ' xanım'; }
@@ -48,19 +62,19 @@
   }
   function kartMesaji(m) {
     var g = gorusYazi(), b = (kartlar[m.id] || []).filter(function (k) { return !k.revoked; });
-    var s = 'Salam, ' + xanim(m) + '! Ödənişiniz üçün təşəkkür edirik 🌸\n\n' +
+    return 'Salam, ' + xanim(m) + '! Ödənişiniz üçün təşəkkür edirik 🌸\n\n' +
       g.ad + ' görüşündə sizi gözləyirik: ' + g.tam + (ev.venue ? ', ' + ev.venue : '') + '.\n\n' +
       (b.length > 1 ? 'Dəvət kartlarınız:\n' : 'Dəvət kartınız:\n') +
       b.map(function (k) { return (b.length > 1 ? k.name + ' — ' : '') + HS.devetLink(k.secret); }).join('\n') +
-      '\n\nGirişdə kartdakı QR kodu göstərməyiniz kifayətdir.';
-    return s;
+      '\n\nLinki açıb kartı şəkil kimi saxlaya bilərsiniz. Girişdə kartdakı QR kodu göstərməyiniz kifayətdir.';
   }
   function legvMesaji(m, novu, metn) {
     var g = gorusYazi(), odenib = !!m.odenildi_at, s = 'Salam, ' + xanim(m) + '! HER Society-dən yazırıq.\n\n';
-    if (novu === 'dolub') s += g.ad + ' görüşünə marağınız üçün çox sağ olun. Təəssüf ki, bu görüş üçün bütün yerlər artıq dolub.' + (odenib ? ' Ödədiyiniz məbləğ tam həcmdə geri qaytarılacaq.' : '') + '\n\nNövbəti görüşlərimizdə sizi aramızda görməyə şad olarıq 🌸';
-    else if (novu === 'legv') s += 'Təəssüf ki, ' + g.tarix + ' tarixinə planlaşdırılan ' + g.ad + ' görüşü ləğv olundu.' + (odenib ? ' Ödədiyiniz məbləğ tam həcmdə geri qaytarılacaq.' : '') + ' Narahatlığa görə üzr istəyirik.\n\nNövbəti görüşlərimizdə sizi aramızda görməyə şad olarıq 🌸';
-    else if (novu === 'tarix') s += g.ad + ' görüşünün tarixi dəyişdi. Yeni tarix barədə ayrıca məlumat verəcəyik.' + (odenib ? ' İstəsəniz, ödədiyiniz məbləğ tam həcmdə geri qaytarılacaq.' : '') + '\n\nAnlayışınız üçün təşəkkür edirik 🌸';
-    else s += g.ad + ' görüşünə müraciətinizlə bağlı: ' + (metn || '').trim() + (odenib ? '\n\nÖdədiyiniz məbləğ geri qaytarma siyasətimizə uyğun olaraq qaytarılacaq.' : '') + '\n\nAnlayışınız üçün təşəkkür edirik 🌸';
+    var geri = odenib ? '\n\nÖdədiyiniz məbləğ tam həcmdə geri qaytarılacaq.' : '';
+    if (novu === 'dolub') s += g.ad + ' görüşünə marağınız üçün çox sağ olun. Təəssüf ki, bu görüş üçün bütün yerlər artıq dolub və müraciətinizi qəbul edə bilmirik.' + geri + '\n\nNövbəti görüşlərimizdə sizi aramızda görməyə şad olarıq 🌸';
+    else if (novu === 'legv') s += 'Təəssüf ki, ' + g.tarix + ' tarixinə planlaşdırılan ' + g.ad + ' görüşü ləğv olundu, ona görə müraciətinizi ləğv etməli olduq.' + geri + ' Narahatlığa görə üzr istəyirik.\n\nNövbəti görüşlərimizdə sizi aramızda görməyə şad olarıq 🌸';
+    else if (novu === 'tarix') s += g.ad + ' görüşünün tarixi dəyişdi, ona görə müraciətinizi ləğv etdik. Yeni tarix barədə ayrıca məlumat verəcəyik.' + (odenib ? '\n\nİstəsəniz, ödədiyiniz məbləğ tam həcmdə geri qaytarılacaq.' : '') + '\n\nAnlayışınız üçün təşəkkür edirik 🌸';
+    else s += g.ad + ' görüşünə müraciətiniz ləğv edildi. Səbəb: ' + ((metn || '').trim() || '…') + (odenib ? '\n\nÖdədiyiniz məbləğ geri qaytarma siyasətimizə uyğun olaraq qaytarılacaq.' : '') + '\n\nAnlayışınız üçün təşəkkür edirik 🌸';
     return s;
   }
   function sebebAdi(novu, metn) {
@@ -74,9 +88,9 @@
 
   /* ---------- Yükləmə ---------- */
   window.mrYukle = function (g) {
-    ev = g; filtr = 'hamisi'; acik = null; ilk = true; list = [];
+    ev = g; filtr = 'yeni'; acik = null; ilk = true; list = [];
     el('mrDolub').checked = !!g.seats_full;
-    el('mrSiyahi').innerHTML = ''; el('mrXulase').textContent = 'Yüklənir…';
+    el('mrSiyahi').innerHTML = ''; el('mrXulase').textContent = 'Yüklənir…'; el('mrBasliq').textContent = '';
     yukle();
   };
   function yukle() {
@@ -102,61 +116,72 @@
       if (nefer[m.status] != null) nefer[m.status] += m.adlar.length;
       if (m.status === 'odenildi' && cem(m) != null) gelir += cem(m);
     });
-    var ayrilan = nefer.tesdiq + nefer.odenildi;
-    if (ilk) { ilk = false; filtr = say.yeni ? 'yeni' : 'hamisi'; }
+    if (ilk) { ilk = false; filtr = say.yeni ? 'yeni' : say.tesdiq ? 'tesdiq' : say.odenildi ? 'odenildi' : 'yeni'; }
     document.querySelectorAll('#mrFiltr [data-mf]').forEach(function (b) {
-      var k = b.getAttribute('data-mf'), n = k === 'hamisi' ? list.length : say[k];
+      var k = b.getAttribute('data-mf');
       b.setAttribute('aria-pressed', String(k === filtr));
-      b.textContent = FILTR[k] + (n ? ' · ' + n : '');
-      b.hidden = k !== 'hamisi' && k !== filtr && !n;
+      b.querySelector('b').textContent = say[k];
     });
+    var ayrilan = nefer.tesdiq + nefer.odenildi;
+    el('mrXulase').innerHTML = (ev.capacity ? 'Yer: <b>' + ayrilan + '/' + ev.capacity + '</b>' : 'Ayrılan yer: <b>' + ayrilan + '</b>') +
+      (gelir ? ' · ' + azn(gelir) : '');
+    el('mrBasliq').textContent = BASLIQ[filtr];
+    var g = list.filter(function (m) { return m.status === filtr; });
+    el('mrSiyahi').innerHTML = g.map(kartHtml).join('') || '<p class="bos-qeyd">' + (list.length ? BOS[filtr] : 'Hələ müraciət yoxdur. Saytda növbəti görüş kartında “İştirak etmək istəyirəm” düyməsi var.') + '</p>';
+    var l = el('mrLegvGoster');
+    if (filtr === 'legv') { l.hidden = false; l.textContent = '← Aktiv müraciətlərə qayıt'; }
+    else { l.hidden = !say.legv; l.textContent = 'Ləğv edilənlər (' + say.legv + ')'; }
     if (window.dvMrSay) window.dvMrSay(say.yeni);
-    el('mrXulase').innerHTML = list.length ?
-      'Ödənilib: <b>' + nefer.odenildi + ' nəfər</b>' + (gelir ? ' · ' + azn(gelir) : '') +
-      (ev.capacity ? ' · Ayrılan yer: <b>' + ayrilan + '/' + ev.capacity + '</b>' : '') +
-      (ev.capacity && ayrilan >= ev.capacity && !ev.seats_full ? '<br><i>Yerlər dolubsa, aşağıdakı qutunu işarələyin.</i>' : '')
-      : 'Hələ müraciət yoxdur. Saytda növbəti görüş kartında “İştirak etmək istəyirəm” düyməsi var.';
-    el('mrFiltr').hidden = !list.length;
-    var g = list.filter(function (m) { return filtr === 'hamisi' || m.status === filtr; });
-    el('mrSiyahi').innerHTML = g.map(kartHtml).join('') || (list.length ? '<p class="bos-qeyd">Bu bölmədə müraciət yoxdur.</p>' : '');
     if (window.mrTabSay) window.mrTabSay();
   }
 
+  function esasDuyme(m) {
+    if (m.status === 'yeni') return ['tesdiq', 'Təsdiqlə', 'dolu'];
+    if (m.status === 'tesdiq') return ['odenildi', 'Ödənildi', 'dolu'];
+    if (m.status === 'odenildi') return m.kart_mesaj_at ? ['kart', 'Kartları yenidən göndər', ''] : ['kart', 'Kartları göndər', 'dolu'];
+    return ['berpa', 'Bərpa et', ''];
+  }
+  function elaveDuymeler(m) {
+    var d = [];
+    if (m.status === 'yeni') d.push(['odenildi', 'Ödənildi (təsdiqsiz)']);
+    if (m.status === 'tesdiq') d.push(['odenis', 'Ödəniş mesajını yenidən aç']);
+    if (m.status === 'legv') d.push(['legvmesaj', 'Ləğv mesajını aç']);
+    if (m.status !== 'legv') d.push(['legv', 'Ləğv et', 'tehlike']);
+    return d;
+  }
+
   function kartHtml(m) {
-    var c = cem(m), iz = [], n = m.adlar.length, ac = acik === m.id;
-    if (m.odenis_mesaj_at) iz.push('Ödəniş mesajı: ' + vaxt(m.odenis_mesaj_at));
+    var c = cem(m), n = m.adlar.length, ac = acik === m.id, d = esasDuyme(m), iz = [];
+    if (m.odenis_mesaj_at) iz.push('Ödəniş mesajı göndərilib: ' + vaxt(m.odenis_mesaj_at));
     if (m.odenildi_at) iz.push('Ödənilib: ' + vaxt(m.odenildi_at));
     if (m.kart_mesaj_at) iz.push('Kart göndərilib: ' + vaxt(m.kart_mesaj_at));
-    if (m.legv_at) iz.push('Ləğv: ' + vaxt(m.legv_at));
-    var d = [];
-    if (m.status === 'yeni') d.push(['tesdiq', 'Təsdiqlə', 'dolu'], ['odenildi', 'Ödənildi', ''], ['legv', 'Ləğv et', 'tehlike']);
-    if (m.status === 'tesdiq') d.push(['odenildi', 'Ödənildi', 'dolu'], ['odenis', 'Ödəniş mesajı', ''], ['legv', 'Ləğv et', 'tehlike']);
-    if (m.status === 'odenildi') d.push(['kart', m.kart_mesaj_at ? 'Kartları yenidən göndər' : 'Kartları göndər', m.kart_mesaj_at ? '' : 'dolu'], ['legv', 'Ləğv et', 'tehlike']);
-    if (m.status === 'legv') d.push(['legvmesaj', 'Ləğv mesajını aç', ''], ['berpa', 'Bərpa et', '']);
-    var kartSay = (kartlar[m.id] || []).length;
-    var nisan = STATUS[m.status] + (m.status === 'odenildi' && !m.kart_mesaj_at ? ' · kart göndərilməyib' : '');
+    if (m.legv_at) iz.push('Ləğv edilib: ' + vaxt(m.legv_at));
+    var alt = [n + ' nəfər'];
+    if (c != null) alt.push(azn(c));
+    alt.push(vaxt(m.created_at));
+    var qeyd = m.status === 'tesdiq' && m.odenis_mesaj_at ? 'Ödəniş mesajı göndərilib' : m.status === 'odenildi' && m.kart_mesaj_at ? 'Kart göndərilib ✓' : m.status === 'legv' && m.legv_sebebi ? 'Səbəb: ' + m.legv_sebebi : '';
     return '<div class="mr-kart mr-' + m.status + (ac ? ' acik' : '') + '">' +
-      '<button type="button" class="mr-bas" data-ac="' + m.id + '" aria-expanded="' + ac + '">' +
-        '<span class="mr-ad">' + e(m.adlar[0]) + (n > 1 ? ' <small>+' + (n - 1) + '</small>' : '') + '</span>' +
-        '<span class="mr-yan">' + (c != null ? azn(c) : n + ' nəfər') + '</span>' +
-        '<span class="mr-st"><span class="nisan' + (m.status === 'yeni' ? ' dolu' : m.status === 'odenildi' ? ' yasil' : '') + '">' + nisan + '</span><span class="mr-vaxt">' + vaxt(m.created_at) + '</span></span>' +
-        '<svg class="mr-ox" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>' +
-      '</button>' +
+      '<div class="mr-bas"><div class="mr-ad">' + e(m.adlar[0]) + (n > 1 ? ' <small>+' + (n - 1) + '</small>' : '') + '</div>' +
+        '<button type="button" class="mr-daha" data-daha="' + m.id + '" aria-expanded="' + ac + '" aria-label="Ətraflı">' + (ac ? '×' : '⋯') + '</button></div>' +
+      '<div class="mr-alt">' + alt.join(' · ') + '</div>' +
+      (qeyd ? '<div class="mr-qeyd">' + e(qeyd) + '</div>' : '') +
       (ac ? '<div class="mr-ic">' +
-        (n > 1 ? '<div class="mr-adlar">' + m.adlar.map(function (a) { return e(a); }).join('<br>') + '</div>' : '') +
-        '<div class="mr-alt"><a href="' + waLink(m.telefon, '') + '" target="_blank" rel="noopener">' + nomreGoster(m.telefon) + '</a> · ' + n + ' nəfər' + (c != null ? ' · ' + azn(c) : '') + (kartSay ? ' · ' + kartSay + ' kart' : '') + '</div>' +
-        (m.legv_sebebi ? '<div class="mr-alt">Səbəb: ' + e(m.legv_sebebi) + '</div>' : '') +
-        (iz.length ? '<div class="mr-iz">' + iz.join(' · ') + '</div>' : '') +
-        '<div class="duymeler">' + d.map(function (x) { return '<button class="duyme kicik ' + x[2] + '" type="button" data-mr="' + x[0] + '" data-id="' + m.id + '">' + x[1] + '</button>'; }).join('') + '</div>' +
+        (n > 1 ? '<div class="mr-adlar">' + m.adlar.map(function (a, i) { return (i + 1) + '. ' + e(a); }).join('<br>') + '</div>' : '') +
+        '<a class="mr-nomre" href="' + (MOBIL ? waTetbiq(m.telefon, '') : waLink(m.telefon, '')) + '">' + nomreGoster(m.telefon) + ' · WhatsApp</a>' +
+        (iz.length ? '<div class="mr-iz">' + iz.join('<br>') + '</div>' : '') +
+        '<div class="mr-elave">' + elaveDuymeler(m).map(function (x) { return '<button class="duyme kicik ' + (x[2] || '') + '" type="button" data-mr="' + x[0] + '" data-id="' + m.id + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '</div>' : '') +
+      '<button class="duyme mr-esas ' + d[2] + '" type="button" data-mr="' + d[0] + '" data-id="' + m.id + '">' + d[1] + '</button>' +
       '</div>';
   }
 
   el('mrFiltr').addEventListener('click', function (x) {
     var b = x.target.closest('[data-mf]'); if (!b) return;
-    filtr = b.getAttribute('data-mf');
-    document.querySelectorAll('#mrFiltr [data-mf]').forEach(function (k) { k.setAttribute('aria-pressed', String(k === b)); });
-    ciz();
+    filtr = b.getAttribute('data-mf'); acik = null; ciz();
+  });
+  el('mrLegvGoster').addEventListener('click', function () {
+    var say = list.filter(function (m) { return m.status === 'yeni'; }).length;
+    filtr = filtr === 'legv' ? (say ? 'yeni' : 'tesdiq') : 'legv'; acik = null; ciz();
   });
 
   el('mrDolub').addEventListener('change', function () {
@@ -168,9 +193,10 @@
     });
   });
 
-  /* ---------- Modal ---------- */
+  /* ---------- Pəncərə (telefonda aşağıdan çıxır) ---------- */
   function modal(basliq, ic, duymeler) {
     el('mrmBasliq').textContent = basliq; el('mrmIc').innerHTML = ic;
+    el('mrmIc').onchange = null; el('mrmIc').oninput = null;   // köhnə pəncərənin dinləyiciləri qalmasın
     el('mrmDuymeler').innerHTML = duymeler.map(function (d, i) { return '<button class="duyme ' + (d[2] || '') + '" type="button" data-i="' + i + '">' + d[0] + '</button>'; }).join('');
     el('mrModal').hidden = false;
     el('mrmDuymeler').onclick = function (x) {
@@ -179,15 +205,16 @@
       if (f() !== false) el('mrModal').hidden = true;
     };
   }
+  el('mrModal').addEventListener('click', function (x) { if (x.target === el('mrModal')) el('mrModal').hidden = true; });
   function qeydEt(m, sahe) {
     var u = {}; u[sahe] = new Date().toISOString();
     return db.from('muracietler').update(u).eq('id', m.id).then(function (r) { if (r.error) console.error(r.error); return yukle(); });
   }
-  function onizleSahe(metn) { return '<div class="sahe"><label for="mrMetn">WhatsApp mesajı (dəyişə bilərsiniz)</label><textarea id="mrMetn" rows="10">' + e(metn) + '</textarea></div>'; }
+  function onizleSahe(metn) { return '<div class="sahe"><label for="mrMetn">WhatsApp mesajı (dəyişə bilərsiniz)</label><textarea id="mrMetn" rows="9">' + e(metn) + '</textarea></div>'; }
 
   el('mrSiyahi').addEventListener('click', function (x) {
-    var t = x.target.closest('[data-ac]');
-    if (t) { var id = t.getAttribute('data-ac'); acik = acik === id ? null : id; ciz(); return; }
+    var t = x.target.closest('[data-daha]');
+    if (t) { var id = t.getAttribute('data-daha'); acik = acik === id ? null : id; ciz(); return; }
     var b = x.target.closest('[data-mr]'); if (!b) return;
     var m = list.filter(function (k) { return k.id === b.getAttribute('data-id'); })[0]; if (!m) return;
     var a = b.getAttribute('data-mr');
@@ -199,102 +226,110 @@
     if (a === 'berpa') return berpaAc(m);
   });
 
+  function insanlar(m) { return '<p class="mr-m-ad">' + m.adlar.map(e).join(', ') + '<br><small>' + m.adlar.length + ' nəfər' + (cem(m) != null ? ' · <b>' + azn(cem(m)) + '</b>' : '') + '</small></p>'; }
+
   function tesdiqAc(m, yeniden) {
     var qayda = ''; try { qayda = localStorage.getItem('hs-odenis-qayda') || ''; } catch (x) {}
     modal(yeniden ? 'Ödəniş mesajı' : 'Təsdiq və ödəniş mesajı',
-      '<p>' + m.adlar.map(e).join(', ') + ' · ' + m.adlar.length + ' nəfər' + (cem(m) != null ? ' · <b>' + azn(cem(m)) + '</b>' : '') + '</p>' +
+      insanlar(m) +
       (qiymet(m) == null ? '<p class="xeberdarliq">Görüşə qiymət yazılmayıb. Görüşlər → Düzəlt bölməsində qiyməti yazsanız, məbləğ mesaja avtomatik düşəcək.</p>' : '') +
       '<div class="sahe"><label for="mrQayda">Ödəniş qaydası (yadda qalır)</label><textarea id="mrQayda" rows="3" placeholder="məs. Ödəniş linki və ya kart nömrəsi">' + e(qayda) + '</textarea></div>' +
       onizleSahe(odenisMesaji(m, qayda)),
-      [[yeniden ? 'WhatsApp-da aç' : 'Təsdiqlə · WhatsApp', function () {
+      [[yeniden ? 'WhatsApp-a göndər' : 'Təsdiqlə və WhatsApp-a göndər', function () {
         try { localStorage.setItem('hs-odenis-qayda', el('mrQayda').value); } catch (x) {}
-        waAc(m.telefon, el('mrMetn').value);
+        var metn = el('mrMetn').value;
         var p = yeniden ? Promise.resolve({ data: 'ok' }) : db.rpc('muraciet_tesdiq', { m: m.id });
+        waAc(m.telefon, metn);
         p.then(function (r) {
           if (r.error) return xeta(r.error);
           if (!yeniden && r.data !== 'ok') bildir('Status artıq dəyişib. Siyahı yeniləndi.');
           return qeydEt(m, 'odenis_mesaj_at');
         });
-      }, 'dolu'], ['Bağla', function () {}]]);
-    el('mrQayda').addEventListener('input', function () { el('mrMetn').value = odenisMesaji(m, el('mrQayda').value); });
+      }, 'dolu'], ['Geri', function () {}]]);
+    el('mrQayda').oninput = function () { el('mrMetn').value = odenisMesaji(m, el('mrQayda').value); };
   }
 
   function odenildiAc(m) {
     modal('Ödəniş alınıb?',
-      '<p>' + m.adlar.map(e).join(', ') + (cem(m) != null ? ' · <b>' + azn(cem(m)) + '</b>' : '') + '</p>' +
-      '<p>Hər nəfər üçün QR-lı dəvət kartı yaranacaq və Qonaqlar siyahısına düşəcək. Sonra kartları bir toxunuşla WhatsApp-a göndərə biləcəksiniz.</p>',
+      insanlar(m) + '<p>Hər nəfər üçün QR-lı dəvət kartı yaranacaq və Qonaqlar siyahısına düşəcək. Sonra kartları bir toxunuşla WhatsApp-a göndərəcəksiniz.</p>',
       [['Bəli, ödənilib', function () {
         db.rpc('muraciet_odenildi', { m: m.id }).then(function (r) {
           if (r.error) return xeta(r.error);
           if (r.data !== 'ok') { bildir('Status artıq dəyişib. Siyahı yeniləndi.'); return yukle(); }
           bildir(m.adlar.length > 1 ? m.adlar.length + ' dəvət kartı yarandı.' : 'Dəvət kartı yarandı.');
           if (window.dvBiletleriYenile) window.dvBiletleriYenile();
+          filtr = 'odenildi';
           yukle().then(function () {
             var y = list.filter(function (k) { return k.id === m.id; })[0];
             if (y) kartAc(y);
           });
         });
-      }, 'dolu'], ['Xeyr', function () {}]]);
+      }, 'dolu'], ['Geri', function () {}]]);
   }
 
   function kartAc(m) {
     var b = (kartlar[m.id] || []).filter(function (k) { return !k.revoked; });
     if (!b.length) { bildir('Bu müraciətin aktiv kartı yoxdur.'); return; }
     modal('Kartları göndər',
-      '<p>Mesajda hər nəfərin şəxsi dəvət linki var. Qonaq linki açanda kartını QR ilə görür.</p>' + onizleSahe(kartMesaji(m)),
-      [['WhatsApp-da aç', function () { waAc(m.telefon, el('mrMetn').value); qeydEt(m, 'kart_mesaj_at'); }, 'dolu'], ['Bağla', function () {}]]);
+      insanlar(m) + '<p style="font-size:16px">Mesajda hər nəfərin şəxsi dəvət linki var. Qonaq linki açanda kartını QR ilə görür, şəkil və ya PDF kimi saxlaya bilir.</p>' + onizleSahe(kartMesaji(m)),
+      [['WhatsApp-a göndər', function () { waAc(m.telefon, el('mrMetn').value); qeydEt(m, 'kart_mesaj_at'); }, 'dolu'], ['Geri', function () {}]]);
   }
 
   function legvAc(m) {
     var odenib = m.status === 'odenildi', kartSay = (kartlar[m.id] || []).filter(function (k) { return !k.revoked; }).length;
-    modal('Müraciət ləğv edilsin?',
-      '<p>' + m.adlar.map(e).join(', ') + '</p>' +
+    var deyisib = false;  // admin mətni əl ilə dəyişibsə, onun mətni göndərilir
+    modal('Müraciəti ləğv etmək',
+      insanlar(m) +
       (odenib ? '<p class="xeberdarliq">Bu müraciət ödənilib. ' + (kartSay ? kartSay + ' dəvət kartı “ləğv olunub” olacaq (silinmir). ' : '') + 'Pulun qaytarılmasını ayrıca edin.</p>' : '') +
       '<fieldset class="mr-sebeb"><legend class="etiket">Səbəb</legend>' +
       SEBEBLER.map(function (s, i) { return '<label class="yoxla"><input type="radio" name="mrSebeb" value="' + s[0] + '"' + (i === 0 ? ' checked' : '') + '> ' + s[1] + '</label>'; }).join('') +
       '<textarea id="mrSebebMetn" rows="2" placeholder="Səbəbi yazın" hidden></textarea></fieldset>' +
       '<label class="yoxla"><input type="checkbox" id="mrMesajGonder" checked> Qonağa WhatsApp mesajı göndər</label>' +
-      onizleSahe(legvMesaji(m, 'dolu')),
-      [['Ləğv et', function () {
-        var novu = (document.querySelector('input[name="mrSebeb"]:checked') || {}).value || 'dolub';
-        var metn = el('mrSebebMetn').value;
+      onizleSahe(legvMesaji(m, 'dolub')),
+      [['', function () {
+        var novu = secilen(), metn = el('mrSebebMetn').value;
         if (novu === 'diger' && !metn.trim()) { bildir('Səbəbi yazın.'); return false; }
-        if (el('mrMesajGonder').checked) waAc(m.telefon, el('mrMetn').value);
         var mesaj = el('mrMesajGonder').checked;
+        // Mesaj göndərmə anında seçilmiş səbəbə görə yenidən hazırlanır (admin əl ilə dəyişməyibsə)
+        if (mesaj) waAc(m.telefon, deyisib ? el('mrMetn').value : legvMesaji(m, novu, metn));
         db.rpc('muraciet_legv', { m: m.id, sebeb: sebebAdi(novu, metn) }).then(function (r) {
           if (r.error) return xeta(r.error);
           bildir('Müraciət ləğv edildi.');
           if (kartSay && window.dvBiletleriYenile) window.dvBiletleriYenile();
           return mesaj ? qeydEt(m, 'legv_mesaj_at') : yukle();
         });
-      }, 'dolu'], ['Xeyr', function () {}]]);
+      }, 'dolu'], ['Geri', function () {}]]);
+    function secilen() { return (el('mrmIc').querySelector('input[name="mrSebeb"]:checked') || {}).value || 'dolub'; }
     function yenile() {
-      var novu = (document.querySelector('input[name="mrSebeb"]:checked') || {}).value;
+      var novu = secilen(), gonder = el('mrMesajGonder').checked;
       el('mrSebebMetn').hidden = novu !== 'diger';
-      el('mrMetn').value = legvMesaji(m, novu, el('mrSebebMetn').value);
+      el('mrMetn').closest('.sahe').hidden = !gonder;
+      if (!deyisib) el('mrMetn').value = legvMesaji(m, novu, el('mrSebebMetn').value);
+      el('mrmDuymeler').querySelector('[data-i="0"]').textContent = gonder ? 'Ləğvi təsdiqlə və WhatsApp-a göndər' : 'Ləğvi təsdiqlə';
     }
-    el('mrmIc').addEventListener('change', function (x) { if (x.target.name === 'mrSebeb') yenile(); if (x.target.id === 'mrMesajGonder') el('mrMetn').closest('.sahe').hidden = !x.target.checked; });
-    el('mrSebebMetn').addEventListener('input', yenile);
+    el('mrmIc').onchange = function (x) { if (x.target.name === 'mrSebeb' || x.target.id === 'mrMesajGonder') yenile(); };
+    el('mrmIc').oninput = function (x) { if (x.target.id === 'mrSebebMetn') yenile(); if (x.target.id === 'mrMetn') deyisib = true; };
+    yenile();
   }
 
   function legvMesajAc(m) {
     var novu = sebebNovu(m.legv_sebebi || '');
-    modal('Ləğv mesajı', onizleSahe(legvMesaji(m, novu, m.legv_sebebi)),
-      [['WhatsApp-da aç', function () { waAc(m.telefon, el('mrMetn').value); qeydEt(m, 'legv_mesaj_at'); }, 'dolu'], ['Bağla', function () {}]]);
+    modal('Ləğv mesajı', insanlar(m) + onizleSahe(legvMesaji(m, novu, m.legv_sebebi)),
+      [['WhatsApp-a göndər', function () { waAc(m.telefon, el('mrMetn').value); qeydEt(m, 'legv_mesaj_at'); }, 'dolu'], ['Geri', function () {}]]);
   }
 
   function berpaAc(m) {
     modal('Müraciət bərpa edilsin?',
-      '<p>' + m.adlar.map(e).join(', ') + ' — müraciət əvvəlki statusuna qayıdacaq' + ((kartlar[m.id] || []).length ? ', dəvət kartları yenidən etibarlı olacaq' : '') + '.</p>',
+      insanlar(m) + '<p>Müraciət əvvəlki statusuna qayıdacaq' + ((kartlar[m.id] || []).length ? ', dəvət kartları yenidən etibarlı olacaq' : '') + '.</p>',
       [['Bərpa et', function () {
         db.rpc('muraciet_berpa', { m: m.id }).then(function (r) {
           if (r.error) return xeta(r.error);
           if (r.data === 'artiq') return bildir('Bu nömrə ilə bu görüşə başqa aktiv müraciət var.');
           bildir('Müraciət bərpa olundu.');
           if (window.dvBiletleriYenile) window.dvBiletleriYenile();
-          yukle();
+          ilk = true; yukle();
         });
-      }, 'dolu'], ['Xeyr', function () {}]]);
+      }, 'dolu'], ['Geri', function () {}]]);
   }
 
   /* ---------- Dəvətlər tabında yeni müraciət sayı ---------- */
@@ -308,6 +343,6 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden || el('app').hidden) return;
     window.mrTabSay();
-    if (ev && !el('dvDetal').hidden) yukle();
+    if (ev && !el('dvDetal').hidden && !el('mrPanel').hidden) yukle();
   });
 })();

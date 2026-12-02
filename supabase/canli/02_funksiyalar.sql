@@ -283,7 +283,7 @@ CREATE OR REPLACE FUNCTION public.devet_bax(acar text)
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select json_build_object('name', t.name, 'num', t.num, 'revoked', t.revoked,
+  select json_build_object('name', t.name, 'num', t.num, 'code', t.code, 'revoked', t.revoked,
     'event', json_build_object('title', e.title, 'topic', e.topic, 'guest_name', e.guest_name, 'guest_title', e.guest_title,
       'starts_at', e.starts_at, 'time_tbd', e.time_tbd, 'venue', e.venue, 'venue_detail', e.venue_detail, 'card_note', e.card_note, 'map_url', e.map_url))
   from public.tickets t join public.events e on e.id = t.event_id

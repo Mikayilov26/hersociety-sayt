@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#661712">
 <link rel="icon" type="image/png" href="../assets/favicon.png">
 <link rel="apple-touch-icon" href="../assets/favicon.png">
-<link rel="stylesheet" href="../assets/stil.css?v=202612022226">
+<link rel="stylesheet" href="../assets/stil.css?v=202612022249">
 <style>
 html{background:#430d0a}
 body{background:radial-gradient(ellipse at 50% 30%,#7d2019 0%,#661712 55%,#430d0a 100%) fixed;font-family:HSCG,Georgia,serif;min-height:100vh}
@@ -29,12 +29,21 @@ body{background:radial-gradient(ellipse at 50% 30%,#7d2019 0%,#661712 55%,#430d0
 .setirler b{width:96px;flex:none;font-weight:700;letter-spacing:.22em;font-size:11px;color:var(--qirmizi)}
 .setirler span{font-weight:500;font-size:19px;line-height:1.25}
 .setirler small{display:block;font-style:italic;font-size:16px;opacity:.85}
+.kart-blok{display:flex;flex-direction:column;gap:12px;margin-bottom:22px}
+.kart-blok img{width:100%;display:block;box-shadow:0 20px 40px rgba(20,0,0,.35);background:#F5EDE0;aspect-ratio:9/16}
+.kart-blok .duyme{width:100%;min-height:54px}
+.kart-blok .duyme.krem-xett{color:var(--krem);border-color:var(--krem)}
 .alt-yazi{text-align:center;color:var(--krem);font-style:italic;opacity:.85;margin-top:22px}
 </style>
 </head>
 <body>
 <main class="dv">
   <p class="dv-ust" lang="en">HER SOCIETY</p>
+  <div class="kart-blok" id="dKartBlok" hidden>
+    <img id="dKartSekil" alt="Şəxsi dəvət kartı">
+    <button class="duyme krem" id="dSekilSaxla" type="button">Şəkil kimi saxla</button>
+    <button class="duyme krem-xett" id="dPdf" type="button">PDF kimi yüklə</button>
+  </div>
   <div class="kagiz"><div class="cerceve" id="kart">
     <p class="etiket">ŞƏXSİ DƏVƏT</p>
     <h1 id="dBasliq">HER Society</h1>
@@ -48,8 +57,10 @@ body{background:radial-gradient(ellipse at 50% 30%,#7d2019 0%,#661712 55%,#430d0
   <p class="alt-yazi">Qadından qadına…</p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="../assets/config.js?v=202612022226"></script>
-<script src="../assets/ortaq.js?v=202612022226"></script>
-<script src="../assets/devet.js?v=202612022226"></script>
+<script src="../assets/config.js?v=202612022249"></script>
+<script src="../assets/ortaq.js?v=202612022249"></script>
+<script src="../assets/qrcode.js?v=202612022249"></script>
+<script src="../assets/kart.js?v=202612022249"></script>
+<script src="../assets/devet.js?v=202612022249"></script>
 </body>
 </html>
