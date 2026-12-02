@@ -83,9 +83,14 @@
       '</div>' +
       '<div class="geri-sayim" id="geriSayim" aria-label="Görüşə qalan vaxt">' +
       '<div><strong data-g="gun">–</strong><small>gün</small></div><div><strong data-g="saat">–</strong><small>saat</small></div><div><strong data-g="deq">–</strong><small>dəq</small></div></div>' +
-      '<p class="qeyd-italik" style="margin-top:18px"><span class="setir">Yerlər məhduddur.</span><span class="setir">Yerinizi ayırmaq üçün bizə yazın.</span></p>' +
-      '<a class="duyme dolu" href="https://ig.me/m/hersociety.az" target="_blank" rel="noopener">Bizə yazın</a>' +
+      (g.seats_full
+        ? '<p class="qeyd-italik" style="margin-top:18px"><span class="setir">Bu görüş üçün yerlər dolub.</span><span class="setir">Növbəti görüşdə sizi görməyə şad olarıq.</span></p>' +
+          '<a class="duyme" href="https://instagram.com/hersociety.az" target="_blank" rel="noopener" lang="en" style="text-transform:none;letter-spacing:.08em">@hersociety.az</a>'
+        : '<p class="qeyd-italik" style="margin-top:18px"><span class="setir">Yerlər məhduddur.</span></p>' +
+          '<button class="duyme dolu" type="button" id="istirakAc" aria-expanded="false" aria-controls="istirakForm">İştirak etmək istəyirəm</button>' +
+          window.HSistirak.html()) +
       '</div></div>';
+    window.HSistirak.bagla(g);
     clearInterval(geriSayimTaymer);
     if (g.time_tbd) { var gs = el('geriSayim'); if (gs) gs.remove(); return; }
     var hedef = new Date(g.starts_at).getTime();
@@ -171,7 +176,7 @@
   function yukle() {
     if (!db) { gorusler = EHTIYAT; hamisi(); return; }
     Promise.all([
-      db.from('events').select('id,title,topic,guest_name,guest_title,starts_at,time_tbd,venue,venue_detail,album_open,feedback_open').eq('published', true).is('deleted_at', null),
+      db.from('events').select('id,title,topic,guest_name,guest_title,starts_at,time_tbd,venue,venue_detail,album_open,feedback_open,seats_full').eq('published', true).is('deleted_at', null),
       db.from('photos').select('id,event_id,site_path,created_at,focus_x,focus_y').eq('on_site', true).not('site_path', 'is', null).order('created_at', { ascending: false })
     ]).then(function (r) {
       if (r[0].error) throw r[0].error;

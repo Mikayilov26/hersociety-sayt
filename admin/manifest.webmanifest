@@ -1,0 +1,10 @@
+{
+  "name": "HER Society Admin",
+  "short_name": "HER Society",
+  "start_url": "/admin/",
+  "scope": "/admin/",
+  "display": "standalone",
+  "background_color": "#661712",
+  "theme_color": "#661712",
+  "icons": [{ "src": "/assets/favicon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}

@@ -16,9 +16,12 @@
   window.dvSiyahi = function () {
     el('dvDetal').hidden = true; el('dvSiyahi').hidden = false; cari = null;
     Promise.all([
-      db.from('events').select('id,title,topic,guest_name,guest_title,starts_at,time_tbd,venue,venue_detail,card_note,door_active').is('deleted_at', null).order('starts_at', { ascending: false }),
-      db.from('tickets').select('event_id,revoked,checked_in_at')
+      db.from('events').select('id,title,topic,guest_name,guest_title,starts_at,time_tbd,venue,venue_detail,card_note,door_active,price,capacity,seats_full').is('deleted_at', null).order('starts_at', { ascending: false }),
+      db.from('tickets').select('event_id,revoked,checked_in_at'),
+      db.from('muracietler').select('event_id').eq('status', 'yeni')
     ]).then(function (r) {
+      var yeniM = {};
+      (r[2] && r[2].data || []).forEach(function (m) { yeniM[m.event_id] = (yeniM[m.event_id] || 0) + 1; });
       if (r[0].error) throw r[0].error;
       gorusler = r[0].data || [];
       var say = {};
@@ -31,9 +34,12 @@
       el('dvSiyahi').innerHTML = gorusler.map(function (g) {
         var s = say[g.id] || { kart: 0, gelen: 0 }, gelecek = new Date(g.starts_at).getTime() >= indi;
         return '<button type="button" class="ev-setir" data-ev="' + g.id + '"><span class="sol"><span class="tarix-et">' + tarix(g) + (gelecek ? '' : ' · keçmiş') + '</span>' +
-          '<b>' + e(g.title) + '</b><span>' + e(g.guest_name || g.topic || '') + '</span></span>' +
+          '<b>' + e(g.title) + '</b><span>' + e(g.guest_name || g.topic || '') + '</span>' +
+          (yeniM[g.id] ? '<span class="nisan dolu" style="align-self:flex-start;margin-top:6px">' + yeniM[g.id] + ' yeni müraciət</span>' : '') + '</span>' +
           '<span class="say">' + s.gelen + '/' + s.kart + '<small>gəlib / kart</small></span></button>';
       }).join('') || '<p class="bos-qeyd">Əvvəlcə Görüşlər bölməsində görüş əlavə edin.</p>';
+      if (window.mrTabSay) window.mrTabSay();
+      if (window.hsAcilacaqEv) { var a = window.hsAcilacaqEv; window.hsAcilacaqEv = null; if (gorusler.some(function (g) { return g.id === a; })) detalAc(a); }
     }).catch(xeta);
   };
   el('dvSiyahi').addEventListener('click', function (ev) {
@@ -51,9 +57,11 @@
     el('kartNetice').hidden = true; el('kXeta').hidden = true; el('kartAcilan').open = false; el('girisAcilan').open = false; el('kAd').value = ''; el('dvAxtar').value = ''; axtaris = '';
     girisVeziyyeti();
     biletleriYukle();
+    if (window.mrYukle) window.mrYukle(cari);
     window.scrollTo(0, 0);
   }
 
+  window.dvBiletleriYenile = function () { if (cari) biletleriYukle(); };
   function biletleriYukle() {
     return db.from('tickets').select('id,num,name,code,secret,revoked,checked_in_at,checked_in_via,created_by,created_at').eq('event_id', cari.id).order('num').then(function (r) {
       if (r.error) throw r.error;

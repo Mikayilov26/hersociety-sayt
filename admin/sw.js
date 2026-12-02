@@ -78,3 +78,23 @@ self.addEventListener('fetch', function (ev) {
     });
   }));
 });
+
+// Bildirişlər (yeni iştirak müraciəti) — 2 dekabr 2026
+self.addEventListener('push', function (ev) {
+  var d = {};
+  try { d = ev.data ? ev.data.json() : {}; } catch (x) { d = { body: ev.data && ev.data.text() }; }
+  ev.waitUntil(self.registration.showNotification(d.title || 'HER Society', {
+    body: d.body || '', icon: '/assets/favicon.png', badge: '/assets/favicon.png',
+    data: { url: d.url || '/admin/' }, tag: d.tag || undefined
+  }));
+});
+self.addEventListener('notificationclick', function (ev) {
+  ev.notification.close();
+  var url = new URL((ev.notification.data && ev.notification.data.url) || '/admin/', self.location.origin).href;
+  ev.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].url.indexOf('/admin') >= 0 && 'navigate' in list[i]) return list[i].navigate(url).then(function (c) { return c && c.focus(); });
+    }
+    return self.clients.openWindow(url);
+  }));
+});

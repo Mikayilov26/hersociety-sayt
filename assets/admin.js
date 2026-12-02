@@ -4,7 +4,7 @@
   var el = function (id) { return document.getElementById(id); };
   var ALBOM_LINK = 'https://hersociety.az/albom';
   var ZIP_HISSE = 60;
-  var EV_SAHELER = 'id,title,topic,guest_name,guest_title,starts_at,venue,venue_detail,card_note,map_url,album_open,feedback_open,published,door_active,time_tbd';
+  var EV_SAHELER = 'id,title,topic,guest_name,guest_title,starts_at,venue,venue_detail,card_note,map_url,album_open,feedback_open,published,door_active,time_tbd,price,capacity,seats_full';
 
   var istifadeci = null, gorusler = [], sekiller = [], url = {}, secilen = new Set(), filtr = 'hamisi', redakte = null;
 
@@ -113,6 +113,7 @@
     if (ad === 'hesab' && window.ehYukle) window.ehYukle();
     try { sessionStorage.setItem('hs-tab', ad); } catch (x) {}
   }
+  window.hsTab = tab;
   document.querySelectorAll('[data-tab]').forEach(function (b) { b.addEventListener('click', function () { tab(b.getAttribute('data-tab')); }); });
 
   function basla() {
@@ -120,6 +121,8 @@
     var hesab = menimHesab();
     gorusleriYukle().then(function () {
       var t = 'gorusler'; try { t = sessionStorage.getItem('hs-tab') || 'gorusler'; } catch (x) {}
+      var evP = new URLSearchParams(location.search).get('ev');
+      if (evP && /^[0-9a-f-]{36}$/.test(evP)) { t = 'devetler'; window.hsAcilacaqEv = evP; try { history.replaceState(null, '', location.pathname); } catch (x) {} }
       hesab.then(function (m) { tab(m && m.must_change ? 'hesab' : t); });
     });
   }
@@ -142,12 +145,13 @@
       return '<details class="ev-acilan' + (gelecek ? '' : ' kecmis') + '" data-id="' + g.id + '"' + (acig[g.id] ? ' open' : '') + '>' +
         '<summary><span class="sol"><span class="tarix-et">' + t.gun + ' ' + t.ay + ' ' + t.il + (gelecek ? '' : ' · keçmiş') + '</span>' +
         '<b>' + e(g.guest_name || g.title) + '</b></span>' +
-        (g.album_open ? '<span class="nisan yasil">Albom açıq</span>' : '') + (g.feedback_open ? '<span class="nisan yasil">Rəy açıq</span>' : '') + (!g.published ? '<span class="nisan">Gizli</span>' : '') +
+        (g.album_open ? '<span class="nisan yasil">Albom açıq</span>' : '') + (g.feedback_open ? '<span class="nisan yasil">Rəy açıq</span>' : '') + (!g.published ? '<span class="nisan">Gizli</span>' : '') + (g.seats_full ? '<span class="nisan">Yerlər dolub</span>' : '') +
         '</summary><div class="ev-ic">' +
         '<p class="tarix-et">' + t.hefte + ' · ' + (g.time_tbd ? 'saat bəlli deyil' : t.saat) + '</p>' +
         '<h3>' + e(g.title) + (g.topic ? ' — <i>' + e(g.topic) + '</i>' : '') + '</h3>' +
         '<p>' + (g.guest_name ? 'Qonaq: ' + e(g.guest_name) + (g.guest_title ? ', ' + e(g.guest_title) : '') : 'Qonaq yazılmayıb') + '<br>' +
-        e([g.venue, g.venue_detail].filter(Boolean).join(', ') || 'Məkan yazılmayıb') + '</p>' +
+        e([g.venue, g.venue_detail].filter(Boolean).join(', ') || 'Məkan yazılmayıb') +
+        (g.price != null || g.capacity != null ? '<br>' + [g.price != null ? 'Qiymət: ' + (+g.price) + ' AZN' : '', g.capacity != null ? 'Yer sayı: ' + g.capacity : ''].filter(Boolean).join(' · ') : '') + '</p>' +
         '<div class="duymeler">' +
         '<button class="duyme kicik ' + (g.album_open ? '' : 'dolu') + '" type="button" data-albom="' + g.id + '">' + (g.album_open ? 'Albomu bağla' : 'Albomu aç') + '</button>' +
         '<button class="duyme kicik ' + (g.feedback_open ? '' : 'dolu') + '" type="button" data-rey="' + g.id + '">' + (g.feedback_open ? 'Rəyi bağla' : 'Rəyi aç') + '</button>' +
@@ -230,6 +234,9 @@
     el('fMap').value = g ? (g.map_url || '') : '';
     mapSon = el('fMap').value; el('fMapQeyd').hidden = true;
     el('fPublished').checked = g ? g.published : true;
+    el('fPrice').value = g && g.price != null ? +g.price : '';
+    el('fCapacity').value = g && g.capacity != null ? g.capacity : '';
+    el('fSeatsFull').checked = !!(g && g.seats_full);
     el('fXeta').hidden = true;
     el('gorusForm').hidden = false;
     el('gorusForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -355,8 +362,13 @@
       venue_detail: el('fVenueDetail').value.trim() || null,
       card_note: el('fCardNote').value.trim() || null,
       map_url: (function (u) { u = u.trim(); var m = u.match(/https:\/\/\S+/); return m ? m[0] : null; })(el('fMap').value),
-      published: el('fPublished').checked
+      published: el('fPublished').checked,
+      price: el('fPrice').value === '' ? null : Math.max(0, Math.round(parseFloat(el('fPrice').value.replace(',', '.')) * 100) / 100),
+      capacity: el('fCapacity').value === '' ? null : Math.min(1000, Math.max(1, parseInt(el('fCapacity').value, 10))),
+      seats_full: el('fSeatsFull').checked
     };
+    if (melumat.price !== null && isNaN(melumat.price)) { el('fXeta').hidden = false; el('fXeta').textContent = 'Qiyməti rəqəmlə yazın.'; return; }
+    if (melumat.capacity !== null && isNaN(melumat.capacity)) { el('fXeta').hidden = false; el('fXeta').textContent = 'Yer sayını rəqəmlə yazın.'; return; }
     var sorgu = redakte ? db.from('events').update(melumat).eq('id', redakte.id) : db.from('events').insert(melumat);
     sorgu.then(function (r) {
       if (r.error) { el('fXeta').hidden = false; el('fXeta').textContent = 'Saxlanmadı. Yenidən cəhd edin.'; console.error(r.error); return; }
