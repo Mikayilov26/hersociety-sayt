@@ -42,7 +42,8 @@
   function qiymet(m) { return m.qiymet != null ? +m.qiymet : (ev.price != null ? +ev.price : null); }
   function cem(m) { var q = qiymet(m); return q == null ? null : Math.round(q * m.adlar.length * 100) / 100; }
   function azn(x) { return (Math.round(x * 100) / 100).toString().replace('.', ',') + ' AZN'; }
-  function xanim(m) { return m.adlar[0].split(' ')[0] + ' xanım'; }
+  function boyuk(w) { return w ? w.charAt(0).toLocaleUpperCase('az') + w.slice(1) : w; }
+  function xanim(m) { return boyuk(m.adlar[0].split(' ')[0]) + ' xanım'; }
   function gorusYazi() {
     var t = HS.hisseler(ev.starts_at);
     return { tarix: t.gun + ' ' + t.ay, tam: t.gun + ' ' + t.ay + ', ' + t.hefte + (ev.time_tbd ? '' : ', saat ' + t.saat), ad: '«' + ev.title + '»' };
@@ -57,7 +58,7 @@
     if (q != null) s += 'İştirak haqqı: ' + (n > 1 ? azn(q) + ' × ' + n + ' = ' + azn(c) : azn(q)) + '\n';
     if (qayda) s += qayda.trim() + '\n';
     s += '\nÖdənişdən sonra dəvət kartınızı göndərəcəyik.\n\n' +
-      'İştirak şərtləri: hersociety.az/qaydalar\nGeri qaytarma siyasəti: hersociety.az/geri-qaytarma';
+      'İştirak şərtləri: https://hersociety.az/qaydalar\nGeri qaytarma siyasəti: https://hersociety.az/geri-qaytarma';
     return s;
   }
   function kartMesaji(m) {
@@ -65,7 +66,7 @@
     return 'Salam, ' + xanim(m) + '! Ödənişiniz üçün təşəkkür edirik 🌸\n\n' +
       g.ad + ' görüşündə sizi gözləyirik: ' + g.tam + (ev.venue ? ', ' + ev.venue : '') + '.\n\n' +
       (b.length > 1 ? 'Dəvət kartlarınız:\n' : 'Dəvət kartınız:\n') +
-      b.map(function (k) { return (b.length > 1 ? k.name + ' — ' : '') + HS.devetLink(k.secret); }).join('\n') +
+      b.map(function (k) { return (b.length > 1 ? k.name + ' — ' : '') + HS.devetLink(k.secret) + '&kart=1'; }).join('\n') +
       '\n\nLinki açıb kartı şəkil kimi saxlaya bilərsiniz. Girişdə kartdakı QR kodu göstərməyiniz kifayətdir.';
   }
   function legvMesaji(m, novu, metn) {

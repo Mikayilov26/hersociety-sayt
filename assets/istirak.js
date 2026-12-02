@@ -77,7 +77,7 @@
     el('isOlke').addEventListener('change', function () { el('isKod').hidden = el('isOlke').value !== ''; el('isNomre').placeholder = el('isOlke').value === '994' ? '50 123 45 67' : 'nömrə'; });
     el('istirakForm').addEventListener('submit', function (ev) {
       ev.preventDefault(); xeta('');
-      var adlar = [].map.call(el('isAdlar').querySelectorAll('input'), function (i) { return i.value.replace(/\s+/g, ' ').trim(); });
+      var adlar = [].map.call(el('isAdlar').querySelectorAll('input'), function (i) { return i.value.replace(/\s+/g, ' ').trim().split(' ').map(function (w) { return w.charAt(0).toLocaleUpperCase('az') + w.slice(1); }).join(' '); });
       if (adlar.some(function (a) { return a.length < 3 || a.indexOf(' ') < 0; })) return xeta(MESAJ.ad);
       var t = nomre(); if (!t) return xeta(el('isOlke').value === '994' ? 'Nömrəni düzgün yazın, məsələn: 50 123 45 67.' : MESAJ.nomre);
       if (!el('isRazi').checked) return xeta(MESAJ.razilik);
