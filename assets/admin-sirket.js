@@ -136,10 +136,10 @@
     return out.sort(function (a, b) { return a.son < b.son ? -1 : a.son > b.son ? 1 : a.m.bolme_sira - b.m.bolme_sira || a.m.sira - b.m.sira; });
   }
 
-  var IZAH_SAHE = [['n', 'Nə üçündür'], ['a', 'Addımlar'], ['h', 'Harada'], ['l', 'Lazım olanlar'], ['m', 'Son tarix / diqqət']];
+  var IZAH_SAHE = [['n', 'Nə üçündür'], ['a', 'Addımlar'], ['h', 'Harada'], ['l', 'Lazım olanlar'], ['m', 'Son tarix / diqqət'], ['q', 'DVX-yə sual']];
   function izah(m) {
     var h = HAZIR[m.id] || {}, o = m.izah || {}, r = {};
-    ['n', 'a', 'h', 'l', 'm', 's'].forEach(function (k) { var v = o[k] != null ? o[k] : h[k]; if (v && (!Array.isArray(v) || v.length)) r[k] = v; });
+    ['n', 'a', 'h', 'l', 'm', 'q', 's'].forEach(function (k) { var v = o[k] != null ? o[k] : h[k]; if (v && (!Array.isArray(v) || v.length)) r[k] = v; });
     return r;
   }
   function izahHtml(m) {
@@ -149,6 +149,8 @@
     [['h', 'Harada'], ['l', 'Lazım olanlar'], ['m', 'Son tarix / diqqət']].forEach(function (k) {
       if (z[k[0]]) h += '<p class="sk-sahe"><b>' + k[1] + ':</b> ' + e(z[k[0]]) + '</p>';
     });
+    if (z.q) h += '<div class="sk-sual"><p class="etiket">DVX-yə sual</p><p class="sk-sual-izah">Pulsuz 195 xəttinə zəng edin və ya e-taxes kabinetindən elektron müraciət göndərin. Cavabı “Qeyd”ə yazın.</p><p class="sk-sual-metn">' + e(z.q) + '</p>' +
+      '<button type="button" class="bd-link" data-sk-kopya="' + e(z.q) + '">Sualı kopyala</button></div>';
     if (z.s) h += '<p class="sk-sahe"><b>Mənbə:</b> ' + z.s.map(function (x) {
       return /^https:\/\//.test(x[1]) ? '<a href="' + e(x[1]) + '" target="_blank" rel="noopener">' + e(x[0]) + '</a>' : e(x[0]);
     }).join(' · ') + '</p>';
@@ -339,6 +341,11 @@
     if (b.hasAttribute('data-sk-izah')) {
       var k = b.getAttribute('data-sk-izah'), ac = !izahAcik[k], iz = b.nextElementSibling;
       izahAcik[k] = ac; b.setAttribute('aria-expanded', ac); if (iz) iz.hidden = !ac;
+      return;
+    }
+    if (b.hasAttribute('data-sk-kopya')) {
+      var mt = b.getAttribute('data-sk-kopya').replace(/^“|”$/g, '');
+      (navigator.clipboard ? navigator.clipboard.writeText(mt) : Promise.reject()).then(function () { bildir('Sual kopyalandı.'); }, function () { bildir('Kopyalamaq alınmadı — mətni basıb saxlayın.'); });
       return;
     }
     if (b.hasAttribute('data-sk-duz')) return form(b.getAttribute('data-sk-duz'));

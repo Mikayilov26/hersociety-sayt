@@ -655,3 +655,6 @@ img,video,canvas,svg,input,select,textarea{max-width:100%}
 .sk-izah a{color:var(--qirmizi);overflow-wrap:anywhere}
 .sk-izah .bd-link{align-self:flex-start}
 .sk-tx{min-height:50px;border:1px solid var(--xett);background:#fff;color:var(--bordo);font-family:var(--f-metn);font-size:18px;line-height:1.4;padding:8px 12px;border-radius:0;width:100%;resize:vertical;-webkit-appearance:none;appearance:none}
+.sk-sual{border:1px solid var(--xett);background:#fbf5ec;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.sk-sual .sk-sual-izah{font-size:15px}
+.sk-sual .sk-sual-metn{font-style:italic}
