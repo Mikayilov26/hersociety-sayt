@@ -26,3 +26,8 @@ update public.sirket_maddeler set arxiv = true where ad in (
  'Gəlir vergisinin ödənilməsi (yarandıqda)','Bank çıxarışlarının saxlanılması','Gəlir və xərclərin uçota daxil edilməsi','Elektron qaimələrin yoxlanılması',
  'Vergi borclarının yoxlanılması','Ardıcıl 12 aylıq dövriyyənin 200.000 AZN həddinin izlənilməsi','Mühasibat uçotu sisteminin qurulması');
 update public.sirket_maddeler set bolme = 'Uçot (təsisçilər özləri aparır)' where bolme = 'Mühasibat uçotu';
+
+-- 3 dekabr: ASAN İmza aylıq abunə haqqı — dərhal başlayır (digər aylıq işlər "Başlat"ı gözləyir)
+insert into public.sirket_maddeler (bolme, bolme_sira, sira, ad, nov, gun, xatirlat, basla)
+select 'Hər ay', 140, 5, 'ASAN İmza aylıq abunə haqqının ödənilməsi', 'ay', 1, '{3,0}', '2026-12-03'
+where not exists (select 1 from public.sirket_maddeler where ad = 'ASAN İmza aylıq abunə haqqının ödənilməsi');

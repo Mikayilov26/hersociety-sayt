@@ -234,30 +234,32 @@
   function dovriCiz() {
     var html = '<p class="bd-ipucu">Hər dövr üçün iş ayrıca açılır. İşarələnən dövr “Tamamlananlar”a keçir, növbəti dövr vaxtı gələndə özü açılır. Vaxtı çatanda hamıya bildiriş gedir.</p>';
     bolmeler(function (m) { return !!DOVRI[m.nov]; }).forEach(function (b) {
-      var basladi = b.list.some(function (m) { return !!m.basla; });
+      var basl = b.list.filter(function (m) { return !!m.basla; }), gozl = b.list.filter(function (m) { return !m.basla && !m.arxiv; });
       var aciq = [], bitmis = [];
-      if (basladi) {
-        b.list.forEach(function (m) {
-          aciqDovrler(m).forEach(function (s) { aciq.push({ s: s, h: setir(m, s, s, false), m: m }); });
-          Object.keys(qeydler).forEach(function (k) {
-            var q = qeydler[k];
-            if (q.madde_id === m.id && q.tamam && q.dovr) bitmis.push({ s: q.dovr, h: setir(m, q.dovr, null, true) });
-          });
+      basl.forEach(function (m) {
+        aciqDovrler(m).forEach(function (s) { aciq.push({ s: s, h: setir(m, s, s, false), m: m }); });
+        Object.keys(qeydler).forEach(function (k) {
+          var q = qeydler[k];
+          if (q.madde_id === m.id && q.tamam && q.dovr) bitmis.push({ s: q.dovr, h: setir(m, q.dovr, null, true) });
         });
-        aciq.sort(function (a, c) { return a.s < c.s ? -1 : a.s > c.s ? 1 : a.m.sira - c.m.sira; });
-        bitmis.sort(function (a, c) { return a.s < c.s ? 1 : a.s > c.s ? -1 : 0; });
-      }
-      var ici = basladi
-        ? '<div class="sk-siyahi">' + aciq.map(function (x) { return x.h; }).join('') + '</div>' + tamamQutu('t:' + b.ad, bitmis.map(function (x) { return x.h; }))
-        : '<p class="bd-ipucu">Bu işlər hələ başlamayıb, ona görə bildiriş də getmir. İşçilər işə başlayanda hansı aydan hesablanacağını seçin.</p>' +
-          '<div class="sk-siyahi">' + b.list.map(function (m) {
+      });
+      aciq.sort(function (a, c) { return a.s < c.s ? -1 : a.s > c.s ? 1 : a.m.sira - c.m.sira; });
+      bitmis.sort(function (a, c) { return a.s < c.s ? 1 : a.s > c.s ? -1 : 0; });
+      var ici = '';
+      if (basl.length) ici += '<div class="sk-siyahi">' + aciq.map(function (x) { return x.h; }).join('') + '</div>' + tamamQutu('t:' + b.ad, bitmis.map(function (x) { return x.h; }));
+      if (gozl.length) {
+        ici += (basl.length ? '<p class="etiket" style="margin-top:8px">Hələ başlamayıb</p>' : '') +
+          '<p class="bd-ipucu">Bu işlər hələ başlamayıb, ona görə bildiriş də getmir. İşçilər işə başlayanda hansı aydan hesablanacağını seçin.</p>' +
+          '<div class="sk-siyahi">' + gozl.map(function (m) {
             return '<div class="sk-madde gozle">' + metnBlok(m, e(m.ad), ['hər ayın ' + (m.gun || 1) + '-i'], m.id + '|') + '</div>';
           }).join('') + '</div>' +
           '<button type="button" class="duyme dolu kicik" data-sk-basla="' + e(b.ad) + '" style="align-self:flex-start">Başlat</button>';
-      if (basladi) ici += '<button type="button" class="bd-link" data-sk-yeni="' + e(b.ad) + '">+ Maddə əlavə et</button>';
+      }
+      ici += '<button type="button" class="bd-link" data-sk-yeni="' + e(b.ad) + '">+ Maddə əlavə et</button>';
       var gec = aciq.filter(function (x) { return ferq(x.s) < 0; }).length;
       var novb = aciq.length ? aciq[0].s : null;
-      var xul = !basladi ? 'hələ başlamayıb' : gec ? '<span class="menfi">' + gec + ' iş gecikir</span>' : novb ? 'növbəti: ' + e(gozel(novb, ferq(novb) < 300)) : 'hamısı tamamlanıb';
+      var xul = !basl.length ? 'hələ başlamayıb' : gec ? '<span class="menfi">' + gec + ' iş gecikir</span>' : novb ? 'növbəti: ' + e(gozel(novb, ferq(novb) < 300)) : 'hamısı tamamlanıb';
+      if (basl.length && gozl.length) xul += ' · ' + gozl.length + ' iş hələ başlamayıb';
       html += bolmeHtml(b, ici, 0, 0, xul);
     });
     return html;
@@ -374,7 +376,7 @@
         var v = el('skAy').value; if (!/^\d{4}-\d{2}$/.test(v)) return bildir('Ayı seçin.');
         // İş görülən ay seçilir; ilk son tarix növbəti ayda olur
         var p = v.split('-'), ilk = str(new Date(Date.UTC(+p[0], +p[1], 1)));
-        var ids = maddeler.filter(function (m) { return m.bolme === bolme && DOVRI[m.nov]; }).map(function (m) { return m.id; });
+        var ids = maddeler.filter(function (m) { return m.bolme === bolme && DOVRI[m.nov] && !m.basla; }).map(function (m) { return m.id; });
         db.from('sirket_maddeler').update({ basla: ilk }).in('id', ids).select().then(function (r) {
           if (r.error) return xeta(r.error);
           (r.data || []).forEach(function (n) { maddeler = maddeler.map(function (m) { return m.id === n.id ? n : m; }); });
