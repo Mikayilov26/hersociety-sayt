@@ -11,7 +11,7 @@ Bu qovluq Supabase-dəki (layihə `bxykddiqsxwnwfrgnutm`) canlı bazanın tam t�
 | `05_veziyyetler.sql` | Şəklin vəziyyəti, görüşün mərhələsi, icazə qeydi, vəziyyət hesabatı |
 | `06_albom_bir_acik.sql` | Eyni anda yalnız bir açıq albom (bazada qayda) və `albom_ac()` |
 | `10_muracietler.sql` | İştirak müraciətləri (saytdan forma → admin: təsdiq / ödənildi → kartlar / ləğv), görüşdə qiymət, yer sayı, “yerlər dolub”; admin telefonuna bildiriş (gizli.push, gizli.push_abune, `bildiris` funksiyası) |
-| `11_sirket.sql`, `11b_sirket_siyahi.sql` | Şirkət idarəsi: HERSOCIETY AZ MMC yoxlama siyahısı (birdəfəlik, aylıq/rüblük/illik, hər görüş üçün, dəyişiklik arayışı), işarələmə (`sirket_isarele`, silinmir), tarixçə, hər gün 09:00 Bakı adminlərə xatırlatma (`sirket_bugun` → `bildiris` action `sirket`, cron `sirket-xatirlatma`) |
+| `11_sirket.sql`, `11b_sirket_siyahi.sql`, `11c_sirket_izah.sql` | Şirkət idarəsi: HERSOCIETY AZ MMC yoxlama siyahısı (birdəfəlik, aylıq/rüblük/illik, hər görüş üçün, dəyişiklik arayışı), işarələmə (`sirket_isarele`, silinmir), tarixçə, hər gün 09:00 Bakı adminlərə xatırlatma (`sirket_bugun` → `bildiris` action `sirket`, cron `sirket-xatirlatma`). Hər maddənin izahı `assets/sirket-izah.json`-da (id ilə), adminlərin düzəlişi `sirket_maddeler.izah`-da üstün gəlir |
 | `09_budce.sql` | Büdcə: məkanlar, menyular, hesablamalar, hesablamanın tarixçəsi (yalnız adminlər; silmə icazəsi yoxdur) |
 
 Köhnə `001_quruluş.sql` və `002_rey_formasi.sql` tarixçə üçün qalır; hazırkı vəziyyət bu qovluqdadır.

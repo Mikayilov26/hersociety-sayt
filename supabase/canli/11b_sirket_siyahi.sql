@@ -7,7 +7,7 @@ insert into public.sirket_maddeler (bolme,bolme_sira,sira,ad,nov,gun,ay,son_tari
 ('Dövlət qeydiyyatı',10,50,'Nizamnamənin alınması','bir',null,null,null,'{}'::int[],null),
 ('Dövlət qeydiyyatı',10,60,'Benefisiar mülkiyyətçilərin qeydiyyatı','bir',null,null,null,'{}'::int[],null),
 ('Dövlət qeydiyyatı',10,70,'Sadələşdirilmiş vergi mükəlləfiyyətinin yoxlanılması','bir',null,null,null,'{}'::int[],null),
-('Elektron imza və sistemlər',20,10,'Zəkiyyənin şirkət üçün SİMA İmzasının aktivləşdirilməsi','bir',null,null,null,'{}'::int[],null),
+('Elektron imza və sistemlər',20,10,'Zəkiyyənin şirkət üçün ASAN İmzasının aktivləşdirilməsi','bir',null,null,null,'{}'::int[],null),
 ('Elektron imza və sistemlər',20,20,'Aytənin şəxsi elektron imza probleminin həll edilməsi','bir',null,null,null,'{}'::int[],null),
 ('Elektron imza və sistemlər',20,30,'Şirkətin elektron vergi kabinetinə giriş','bir',null,null,null,'{}'::int[],null),
 ('Elektron imza və sistemlər',20,40,'ƏMAS sisteminə işəgötürən kimi giriş','bir',null,null,null,'{}'::int[],null),

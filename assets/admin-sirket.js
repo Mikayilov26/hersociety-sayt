@@ -9,7 +9,10 @@
 
   var AYLAR = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'];
   var DOVRI = { ay: 'hər ay', rub: 'hər rüb', il: 'hər il' };
-  var maddeler = [], qeydler = {}, gorusler = [], yuklendi = false, yuklenir = null;
+  var maddeler = [], qeydler = {}, gorusler = [], yuklendi = false, yuklenir = null, HAZIR = {};
+  // Hazır izahlar (assets/sirket-izah.json, maddənin id-si ilə); adminlərin düzəlişi bazada (izah sütunu) üstün gəlir
+  var IZAH_URL = (function () { var s = document.currentScript && document.currentScript.src || ''; var v = (s.match(/[?&]v=(\d+)/) || [])[1]; return '../assets/sirket-izah.json' + (v ? '?v=' + v : ''); })();
+  var izahAcik = {};
   var gorunus = 'qurulma', arxivGoster = false, acik = {};
   try { gorunus = sessionStorage.getItem('hs-sk') || 'qurulma'; } catch (x) {}
 
@@ -101,8 +104,10 @@
     yuklenir = Promise.all([
       db.from('sirket_maddeler').select('*').order('bolme_sira').order('sira'),
       db.from('sirket_qeydler').select('*'),
-      db.from('events').select('id,title,guest_name,starts_at,deleted_at').is('deleted_at', null).order('starts_at', { ascending: false })
+      db.from('events').select('id,title,guest_name,starts_at,deleted_at').is('deleted_at', null).order('starts_at', { ascending: false }),
+      Object.keys(HAZIR).length ? HAZIR : fetch(IZAH_URL).then(function (x) { return x.ok ? x.json() : {}; }).catch(function () { return {}; })
     ]).then(function (r) {
+      HAZIR = r[3] || {};
       yuklenir = null;
       if (r[0].error || r[1].error) throw (r[0].error || r[1].error);
       maddeler = r[0].data || [];
@@ -131,6 +136,34 @@
     return out.sort(function (a, b) { return a.son < b.son ? -1 : a.son > b.son ? 1 : a.m.bolme_sira - b.m.bolme_sira || a.m.sira - b.m.sira; });
   }
 
+  var IZAH_SAHE = [['n', 'Nə üçündür'], ['a', 'Addımlar'], ['h', 'Harada'], ['l', 'Lazım olanlar'], ['m', 'Son tarix / diqqət']];
+  function izah(m) {
+    var h = HAZIR[m.id] || {}, o = m.izah || {}, r = {};
+    ['n', 'a', 'h', 'l', 'm', 's'].forEach(function (k) { var v = o[k] != null ? o[k] : h[k]; if (v && (!Array.isArray(v) || v.length)) r[k] = v; });
+    return r;
+  }
+  function izahHtml(m) {
+    var z = izah(m), h = '';
+    if (z.n) h += '<p class="sk-n">' + e(z.n) + '</p>';
+    if (z.a) h += '<p class="etiket">Addımlar</p><ol class="sk-addim">' + z.a.map(function (x) { return '<li>' + e(x) + '</li>'; }).join('') + '</ol>';
+    [['h', 'Harada'], ['l', 'Lazım olanlar'], ['m', 'Son tarix / diqqət']].forEach(function (k) {
+      if (z[k[0]]) h += '<p class="sk-sahe"><b>' + k[1] + ':</b> ' + e(z[k[0]]) + '</p>';
+    });
+    if (z.s) h += '<p class="sk-sahe"><b>Mənbə:</b> ' + z.s.map(function (x) {
+      return /^https:\/\//.test(x[1]) ? '<a href="' + e(x[1]) + '" target="_blank" rel="noopener">' + e(x[0]) + '</a>' : e(x[0]);
+    }).join(' · ') + '</p>';
+    if (!h) h = '<p class="bos-qeyd">Bu maddə üçün hələ izah yoxdur. “Düzəlt” ilə əlavə edə bilərsiniz.</p>';
+    return h;
+  }
+  // Maddənin adı (basanda izah açılır) + izahın özü
+  function metnBlok(m, adHtml, alt, acar) {
+    var ac = !!izahAcik[acar];
+    return '<div class="sk-metn"><button type="button" class="sk-ac" data-sk-izah="' + e(acar) + '" aria-expanded="' + ac + '">' +
+      '<span class="sk-ad">' + adHtml + '</span>' + (alt.length ? '<span class="sk-alt">' + alt.join(' · ') + '</span>' : '') + '</button>' +
+      '<div class="sk-izah"' + (ac ? '' : ' hidden') + '>' + izahHtml(m) +
+      '<button type="button" class="bd-link" data-sk-duz="' + m.id + '">Düzəlt</button></div></div>';
+  }
+
   function setir(m, dovr, son, bitib) {
     var q = qeyd(m.id, dovr), ad = e(m.ad), alt = [];
     if (DOVRI[m.nov] && dovr && bitib) ad += ' <span class="sk-dovr">· ' + e(gozel(dovr)) + '</span>';
@@ -149,8 +182,7 @@
     return '<div class="sk-madde' + (bitib ? ' bitib' : '') + (m.arxiv ? ' arxiv' : '') + '">' +
       '<label class="sk-qutu"><input type="checkbox" data-sk-isarele="' + m.id + '" data-dovr="' + e(dovr || '') + '"' + (bitib ? ' checked' : '') + (m.arxiv ? ' disabled' : '') + '>' +
       '<span class="gizli-metn">' + (bitib ? 'İşarəni götür: ' : 'Tamamlandı: ') + e(m.ad) + '</span></label>' +
-      '<div class="sk-metn"><span class="sk-ad">' + ad + '</span>' + (alt.length ? '<span class="sk-alt">' + alt.join(' · ') + '</span>' : '') + '</div>' +
-      '<button type="button" class="bd-link sk-duz" data-sk-duz="' + m.id + '" aria-label="Düzəlt: ' + e(m.ad) + '">Düzəlt</button>' +
+      metnBlok(m, ad, alt, m.id + '|' + (dovr || '')) +
     '</div>';
   }
 
@@ -217,8 +249,7 @@
         ? '<div class="sk-siyahi">' + aciq.map(function (x) { return x.h; }).join('') + '</div>' + tamamQutu('t:' + b.ad, bitmis.map(function (x) { return x.h; }))
         : '<p class="bd-ipucu">Bu işlər hələ başlamayıb, ona görə bildiriş də getmir. İşçilər işə başlayanda hansı aydan hesablanacağını seçin.</p>' +
           '<div class="sk-siyahi">' + b.list.map(function (m) {
-            return '<div class="sk-madde gozle"><div class="sk-metn"><span class="sk-ad">' + e(m.ad) + '</span><span class="sk-alt">hər ayın ' + (m.gun || 1) + '-i</span></div>' +
-              '<button type="button" class="bd-link sk-duz" data-sk-duz="' + m.id + '">Düzəlt</button></div>';
+            return '<div class="sk-madde gozle">' + metnBlok(m, e(m.ad), ['hər ayın ' + (m.gun || 1) + '-i'], m.id + '|') + '</div>';
           }).join('') + '</div>' +
           '<button type="button" class="duyme dolu kicik" data-sk-basla="' + e(b.ad) + '" style="align-self:flex-start">Başlat</button>';
       if (basladi) ici += '<button type="button" class="bd-link" data-sk-yeni="' + e(b.ad) + '">+ Maddə əlavə et</button>';
@@ -255,9 +286,8 @@
     bolmeler(function (m) { return m.nov === 'deyisiklik'; }).forEach(function (b) {
       html += '<div class="panel" style="gap:0"><h2 style="font-size:22px;margin-bottom:6px">' + e(b.ad) + '</h2>' +
         b.list.map(function (m) {
-          return '<div class="sk-madde gozle' + (m.arxiv ? ' arxiv' : '') + '"><div class="sk-metn"><span class="sk-ad">' + e(m.ad) + '</span>' +
-            (m.qeyd || m.arxiv ? '<span class="sk-alt">' + e([m.qeyd, m.arxiv ? 'arxivdə' : ''].filter(Boolean).join(' · ')) + '</span>' : '') + '</div>' +
-            '<button type="button" class="bd-link sk-duz" data-sk-duz="' + m.id + '">Düzəlt</button></div>';
+          return '<div class="sk-madde gozle' + (m.arxiv ? ' arxiv' : '') + '">' +
+            metnBlok(m, e(m.ad), [m.qeyd, m.arxiv ? 'arxivdə' : ''].filter(Boolean).map(e), m.id + '|') + '</div>';
         }).join('') +
         '<button type="button" class="bd-link" data-sk-yeni="' + e(b.ad) + '" style="margin-top:8px">+ Maddə əlavə et</button></div>';
     });
@@ -306,6 +336,11 @@
   el('skKok').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
     if (b.hasAttribute('data-sk')) { gorunus = b.getAttribute('data-sk'); try { sessionStorage.setItem('hs-sk', gorunus); } catch (x) {} ciz(); return; }
+    if (b.hasAttribute('data-sk-izah')) {
+      var k = b.getAttribute('data-sk-izah'), ac = !izahAcik[k], iz = b.nextElementSibling;
+      izahAcik[k] = ac; b.setAttribute('aria-expanded', ac); if (iz) iz.hidden = !ac;
+      return;
+    }
     if (b.hasAttribute('data-sk-duz')) return form(b.getAttribute('data-sk-duz'));
     if (b.hasAttribute('data-sk-yeni')) return form(null, b.getAttribute('data-sk-yeni'));
     if (b.hasAttribute('data-sk-basla')) return baslat(b.getAttribute('data-sk-basla'));
@@ -355,6 +390,13 @@
         return '<option value="' + (i + 1) + '"' + ((m ? m.ay : 12) === i + 1 ? ' selected' : '') + '>' + a + '</option>'; }).join('') + '</select></div>' +
         '<div class="sahe"><label for="skGun">Gün</label><input id="skGun" type="number" inputmode="numeric" min="1" max="31" value="' + e(String(m ? m.gun || '' : 1)) + '"></div></div>';
     h += '<div class="sahe"><label for="skQeyd">Qeyd (istəyə bağlı)</label><input id="skQeyd" type="text" maxlength="300" value="' + e(m && m.qeyd || '') + '"></div>';
+    var z = m ? izah(m) : {};
+    h += '<p class="etiket" style="margin-top:6px">İzah</p><p class="bd-ipucu" style="margin-top:-8px">Şifrə və giriş məlumatı yazmayın.</p>';
+    IZAH_SAHE.forEach(function (f) {
+      var v = f[0] === 'a' ? (z.a || []).join('\n') : (z[f[0]] || '');
+      h += '<div class="sahe"><label for="skIz_' + f[0] + '">' + f[1] + (f[0] === 'a' ? ' (hər sətir bir addım)' : '') + '</label>' +
+        '<textarea id="skIz_' + f[0] + '" class="sk-tx" rows="' + (f[0] === 'a' ? 6 : 2) + '" maxlength="2000">' + e(v) + '</textarea></div>';
+    });
     if (DOVRI[nov] || (nov === 'bir')) h += '<p class="bd-ipucu">Bildiriş son gündən ' + ((m ? m.xatirlat : numune.xatirlat) || []).filter(function (x) { return x > 0; }).join(', ') + ' gün əvvəl və son gün gedir; gecikəndə hər 3 gündən bir təkrarlanır.</p>';
     var d = [{ ad: 'Saxla', cls: 'dolu', f: function () {
       var ad = el('skAd').value.trim(); if (!ad) return bildir('Adı yazın.');
@@ -362,6 +404,16 @@
       if (el('skSon')) r.son_tarix = el('skSon').value || null;
       if (el('skGun')) { var g = parseInt(el('skGun').value, 10); if (!(g >= 1 && g <= 31)) return bildir('Günü 1–31 arası yazın.'); r.gun = g; }
       if (el('skAyS')) r.ay = parseInt(el('skAyS').value, 10);
+      // İzah: yalnız hazır mətndən fərqlənən sahələr bazaya yazılır
+      var hz = m ? (HAZIR[m.id] || {}) : {}, iz = {};
+      IZAH_SAHE.forEach(function (f) {
+        var v = el('skIz_' + f[0]).value.trim();
+        if (f[0] === 'a') {
+          var arr = v ? v.split('\n').map(function (s) { return s.trim(); }).filter(Boolean) : [];
+          if (JSON.stringify(arr) !== JSON.stringify(hz.a || [])) iz.a = arr;
+        } else if (v !== (hz[f[0]] || '')) iz[f[0]] = v;
+      });
+      r.izah = iz;
       var sorgu;
       if (m) sorgu = db.from('sirket_maddeler').update(r).eq('id', m.id).select().single();
       else {
