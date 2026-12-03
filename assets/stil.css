@@ -617,3 +617,31 @@ img,video,canvas,svg,input,select,textarea{max-width:100%}
 .xususi-qeyd{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--bordo);padding:8px 18px;margin-bottom:8px}
 .xususi-qeyd b{font-size:13px;letter-spacing:.28em;text-transform:uppercase;font-weight:600}
 .xususi-qeyd span{font-style:italic;font-size:16px}
+
+/* Şirkət idarəsi (3 dekabr 2026) */
+.sk-siyahi{display:flex;flex-direction:column}
+.sk-madde{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-bottom:1px solid var(--xett)}
+.sk-siyahi>.sk-madde:last-child{border-bottom:none}
+.sk-qutu{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-8px -6px -8px -10px;cursor:pointer}
+.sk-qutu input{width:24px;height:24px;accent-color:var(--bordo);cursor:pointer}
+.sk-metn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding-top:1px}
+.sk-ad{font-size:18px;line-height:1.3;overflow-wrap:anywhere}
+.sk-dovr{opacity:.8}
+.sk-alt{font-size:15px;opacity:.85;line-height:1.35}
+.sk-vaxt{font-style:normal;font-weight:600}
+.sk-vaxt.gec{color:var(--qirmizi)}
+.sk-madde.bitib .sk-ad{text-decoration:line-through;text-decoration-color:var(--xett);opacity:.7}
+.sk-madde.arxiv{opacity:.6}
+.sk-madde.gozle .sk-metn{padding-top:0}
+.sk-duz{flex:0 0 auto;font-size:14px;padding-top:2px}
+.sk-tamam{border-top:1px solid var(--xett);margin-top:4px}
+.sk-tamam>summary{list-style:none;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-size:13px;letter-spacing:.2em;text-transform:uppercase;font-weight:600}
+.sk-tamam>summary::-webkit-details-marker{display:none}
+.sk-tamam>summary::after{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);margin:-3px 0 0 4px;transition:transform .2s}
+.sk-tamam[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
+.sk-xulase{font-size:16px;opacity:.85}
+.sk-hazir{border:1px solid var(--xett)}
+.sk-vaxt-panel{border-color:var(--qirmizi)}
+.sk-ireli p{font-size:17px;margin:6px 0 0}
+.sk-xett{height:6px;background:var(--krem-2);border:1px solid var(--xett)}
+.sk-xett span{display:block;height:100%;background:var(--bordo)}

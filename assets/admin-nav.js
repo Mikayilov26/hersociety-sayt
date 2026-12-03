@@ -13,7 +13,7 @@
     var sec = alt.querySelector('[data-tab][aria-selected="true"]');
     ac.classList.toggle('secili', !!sec);
     ac.setAttribute('aria-selected', sec ? 'true' : 'false');
-    ad.textContent = sec ? sec.textContent : 'Menyu';
+    ad.textContent = sec ? (sec.getAttribute('data-ad') || sec.textContent) : 'Menyu';
   }
   new MutationObserver(yoxla).observe(alt, { attributes: true, subtree: true, attributeFilter: ['aria-selected'] });
   yoxla();

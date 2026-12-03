@@ -2,6 +2,7 @@
 // "yeni": bazadakı trigger çağırır (x-acar başlığı ilə) — yeni iştirak müraciəti.
 // "acar": admin panel bildirişləri açanda ictimai açarı alır (açar yoxdursa, bir dəfə yaradılır və gizli saxlanılır).
 // "test": admin öz telefonuna sınaq bildirişi göndərir.
+// "sirket": hər gün 09:00 (Bakı) pg_cron çağırır (x-acar ilə) — vaxtı çatan şirkət işləri barədə bütün adminlərə bir bildiriş.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
@@ -59,6 +60,23 @@ Deno.serve(async (req) => {
       const adlar = (m.adlar as string[]);
       const body = adlar[0] + (adlar.length > 1 ? ` + ${adlar.length - 1} nəfər` : "") + ` · ${d.getUTCDate()} ${AYLAR[d.getUTCMonth()]} görüşü`;
       return json(await gonder(srv, { title: "Yeni iştirak müraciəti", body, url: "/admin/?ev=" + m.event_id }));
+    }
+
+    if (action === "sirket") {
+      const { data: a } = await srv.rpc("push_server", { emr: "ayar" });
+      const acar = req.headers.get("x-acar");
+      if (!acar || !a?.acar || acar !== a.acar) return json({ error: "icaze" }, 403);
+      const { data: list, error } = await srv.rpc("sirket_bugun");
+      if (error) throw error;
+      const isler = (list || []) as { ad: string; "fərq": number }[];
+      if (!isler.length) return json({ gonderildi: 0, isler: 0 });
+      const vaxt = (f: number) => f === 0 ? "bu gün son gündür" : f > 0 ? `${f} gün qalıb` : `${-f} gün gecikir`;
+      const gecikir = isler.filter((x) => x["fərq"] < 0).length;
+      const title = isler.length === 1 ? "Şirkət işi" : `Şirkət işləri · ${isler.length}` + (gecikir ? ` (${gecikir} gecikir)` : "");
+      const body = isler.length === 1
+        ? `${isler[0].ad} — ${vaxt(isler[0]["fərq"])}`
+        : isler.slice(0, 3).map((x) => `• ${x.ad} — ${vaxt(x["fərq"])}`).join("\n") + (isler.length > 3 ? `\n+ daha ${isler.length - 3} iş` : "");
+      return json({ ...(await gonder(srv, { title, body, url: "/admin/?tab=sirket", tag: "sirket" })), isler: isler.length });
     }
 
     // Qalanları yalnız admin
