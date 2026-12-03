@@ -94,6 +94,7 @@
     el('mrSiyahi').innerHTML = ''; el('mrXulase').textContent = 'Yüklənir…'; el('mrBasliq').textContent = '';
     yukle();
   };
+  window.mrYenile = function () { if (ev) return yukle(); };
   function yukle() {
     var id = ev.id;
     return db.from('muracietler').select('*').eq('event_id', id).order('created_at', { ascending: false }).then(function (r) {

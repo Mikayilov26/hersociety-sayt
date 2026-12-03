@@ -120,6 +120,7 @@
     return yuklenir;
   }
   window.skYukle = function () { yukle(false); };
+  window.skYenile = function () { if (yuklendi) yukle(true); };
 
   /* ---------- Çəkmə ---------- */
   function vaxtiCatanlar() {
@@ -424,7 +425,14 @@
       });
       r.izah = iz;
       var sorgu;
-      if (m) sorgu = db.from('sirket_maddeler').update(r).eq('id', m.id).select().single();
+      if (m) {
+        // Üst-üstə yazılmadan qoruma (admin-canli.js)
+        var yaz = function (mecburi) { var q = db.from('sirket_maddeler').update(r).eq('id', m.id); if (!mecburi && m.updated_at) q = q.eq('updated_at', m.updated_at); return q.select().single(); };
+        sorgu = yaz(false).then(function (x) {
+          if (!x.error || x.error.code !== 'PGRST116' || !window.hsToqqusma) return x;
+          return window.hsToqqusma('maddəni').then(function (b) { return b ? yaz(true) : { legv: true }; });
+        });
+      }
       else {
         var son = maddeler.filter(function (x) { return x.bolme === bolme; }).reduce(function (a, x) { return Math.max(a, x.sira); }, 0);
         Object.assign(r, { bolme: bolme, bolme_sira: numune.bolme_sira || 999, sira: son + 10, nov: nov, xatirlat: numune.xatirlat || (nov === 'bir' && r.son_tarix ? [30, 7, 1, 0] : []), basla: numune.basla || null });
@@ -432,6 +440,7 @@
         sorgu = db.from('sirket_maddeler').insert(r).select().single();
       }
       sorgu.then(function (x) {
+        if (x.legv) return;
         if (x.error) return xeta(x.error);
         if (m) maddeler = maddeler.map(function (y) { return y.id === m.id ? x.data : y; }); else maddeler.push(x.data);
         bagla(); bildir('Saxlanıldı ✓'); ciz();

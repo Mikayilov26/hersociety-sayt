@@ -4,7 +4,7 @@
   var el = function (id) { return document.getElementById(id); };
   var ALBOM_LINK = 'https://hersociety.az/albom';
   var ZIP_HISSE = 60;
-  var EV_SAHELER = 'id,title,topic,guest_name,guest_title,starts_at,venue,venue_detail,card_note,map_url,album_open,feedback_open,published,door_active,time_tbd,price,capacity,seats_full';
+  var EV_SAHELER = 'id,title,topic,guest_name,guest_title,starts_at,venue,venue_detail,card_note,map_url,album_open,feedback_open,published,door_active,time_tbd,price,capacity,seats_full,updated_at';
 
   var istifadeci = null, gorusler = [], sekiller = [], url = {}, secilen = new Set(), filtr = 'hamisi', redakte = null;
 
@@ -115,6 +115,8 @@
     try { sessionStorage.setItem('hs-tab', ad); } catch (x) {}
   }
   window.hsTab = tab;
+  window.hsAdminler = function () { adminler(); };
+  window.albomYenile = function () { albomYukle(); };
   document.querySelectorAll('[data-tab]').forEach(function (b) { b.addEventListener('click', function () { tab(b.getAttribute('data-tab')); }); });
 
   function basla() {
@@ -394,8 +396,18 @@
     };
     if (melumat.price !== null && isNaN(melumat.price)) { el('fXeta').hidden = false; el('fXeta').textContent = 'Qiyməti rəqəmlə yazın.'; return; }
     if (melumat.capacity !== null && isNaN(melumat.capacity)) { el('fXeta').hidden = false; el('fXeta').textContent = 'Yer sayını rəqəmlə yazın.'; return; }
-    var sorgu = redakte ? db.from('events').update(melumat).eq('id', redakte.id) : db.from('events').insert(melumat);
+    // Üst-üstə yazılmadan qoruma: bu arada başqa admin dəyişibsə, soruşulur (admin-canli.js)
+    var gYaz = function (mecburi) {
+      var q = db.from('events').update(melumat).eq('id', redakte.id);
+      if (!mecburi && redakte.updated_at) q = q.eq('updated_at', redakte.updated_at);
+      return q.select('id');
+    };
+    var sorgu = !redakte ? db.from('events').insert(melumat) : gYaz(false).then(function (r) {
+      if (r.error || (r.data && r.data.length) || !window.hsToqqusma) return r;
+      return window.hsToqqusma('görüşü').then(function (b) { return b ? gYaz(true) : { legv: true }; });
+    });
     sorgu.then(function (r) {
+      if (r.legv) { el('fXeta').hidden = false; el('fXeta').textContent = 'Saxlanmadı: bu görüşü başqa admin dəyişib. Formanı bağlayıb yenidən açsanız, onun versiyasını görəcəksiniz.'; return; }
       if (r.error) { el('fXeta').hidden = false; el('fXeta').textContent = 'Saxlanmadı. Yenidən cəhd edin.'; console.error(r.error); return; }
       el('gorusForm').hidden = true;
       bildir(redakte ? 'Dəyişikliklər saxlandı. Saytda artıq görünür.' : 'Yeni görüş əlavə olundu. Saytda artıq görünür.');

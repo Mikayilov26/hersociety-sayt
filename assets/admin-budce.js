@@ -135,9 +135,18 @@
     return { plan: false, r: r, d: d, adam: r.adam, haqq: eded(d.haqq) };
   }
 
+  // Üst-üstə yazılmadan qoruma (admin-canli.js): bu arada başqa admin dəyişibsə, soruşulur
+  function qoruyaraq(cedvel, qeyd, k, ne) {
+    var yaz = function (mecburi) { var q = db.from(cedvel).update(qeyd).eq('id', k.id); if (!mecburi && k.updated_at) q = q.eq('updated_at', k.updated_at); return q.select().single(); };
+    return yaz(false).then(function (r) {
+      if (!r.error || r.error.code !== 'PGRST116' || !window.hsToqqusma) return r;
+      return window.hsToqqusma(ne).then(function (b) { return b ? yaz(true) : { legv: true }; });
+    });
+  }
+
   /* ---------- Yükləmə ---------- */
-  window.bdYukle = function () {
-    el('bdSiyahi').innerHTML = '<p class="bos-qeyd">Yüklənir…</p>';
+  window.bdYukle = function (sakit) {
+    if (!sakit) el('bdSiyahi').innerHTML = '<p class="bos-qeyd">Yüklənir…</p>';
     return Promise.all([
       db.from('budce_mekanlar').select('*').order('ad'),
       db.from('budce_menyular').select('*').order('ad'),
@@ -589,9 +598,10 @@
     if (!cari.mekan_id) { bildir('Məkanı seçin.'); el('bdMekan').focus(); return; }
     var qeyd = { ad: cari.ad.trim(), event_id: cari.event_id || null, mekan_id: cari.mekan_id, data: d };
     var b = el('bdSaxla'); b.disabled = true;
-    var sorgu = cari.id ? db.from('budce_hesablar').update(qeyd).eq('id', cari.id).select().single() : db.from('budce_hesablar').insert(qeyd).select().single();
+    var sorgu = cari.id ? qoruyaraq('budce_hesablar', qeyd, cari, 'hesablamanı') : db.from('budce_hesablar').insert(qeyd).select().single();
     sorgu.then(function (r) {
       b.disabled = false;
+      if (r.legv) return;
       if (r.error) return xeta(r.error);
       var yeni = r.data, i = hesablar.findIndex(function (h) { return h.id === yeni.id; });
       if (i >= 0) hesablar[i] = yeni; else hesablar.unshift(yeni);
@@ -750,8 +760,9 @@
     var dyl = [{ ad: 'Saxla', cls: 'dolu', f: function () {
       var qeyd = { ad: el('bmAd').value.trim(), servis_faiz: Math.min(100, eded(el('bmServis').value)), min_mebleg: eded(el('bmMin').value), qeyd: el('bmQeyd').value.trim() || null };
       if (!qeyd.ad) return modalXeta('Məkanın adını yazın.');
-      var s = id ? db.from('budce_mekanlar').update(qeyd).eq('id', id).select().single() : db.from('budce_mekanlar').insert(qeyd).select().single();
+      var s = id ? qoruyaraq('budce_mekanlar', qeyd, m, 'məkanı') : db.from('budce_mekanlar').insert(qeyd).select().single();
       s.then(function (r) {
+        if (r.legv) return;
         if (r.error) return modalXeta('Saxlamaq alınmadı. Yenidən cəhd edin.');
         var i = mekanlar.findIndex(function (x) { return x.id === r.data.id; }); if (i >= 0) mekanlar[i] = r.data; else mekanlar.push(r.data);
         mekanlar.sort(function (a, b) { return a.ad.localeCompare(b.ad, 'az'); });
@@ -785,8 +796,9 @@
       if (!qeyd.ad) return modalXeta('Menyunun adını yazın.');
       if (!(qeyd.qiymet > 0)) return modalXeta('Bir nəfər üçün qiyməti yazın.');
       if (!id) qeyd.mekan_id = x.mekan_id;
-      var s = id ? db.from('budce_menyular').update(qeyd).eq('id', id).select().single() : db.from('budce_menyular').insert(qeyd).select().single();
+      var s = id ? qoruyaraq('budce_menyular', qeyd, x, 'menyunu') : db.from('budce_menyular').insert(qeyd).select().single();
       s.then(function (r) {
+        if (r.legv) return;
         if (r.error) return modalXeta('Saxlamaq alınmadı. Yenidən cəhd edin.');
         var i = menyular.findIndex(function (y) { return y.id === r.data.id; }); if (i >= 0) menyular[i] = r.data; else menyular.push(r.data);
         menyular.sort(adSira);
