@@ -197,6 +197,7 @@
 
   /* ---------- Pəncərə (telefonda aşağıdan çıxır) ---------- */
   function modal(basliq, ic, duymeler) {
+    pencere = null;
     el('mrmBasliq').textContent = basliq; el('mrmIc').innerHTML = ic;
     el('mrmIc').onchange = null; el('mrmIc').oninput = null;   // köhnə pəncərənin dinləyiciləri qalmasın
     el('mrmDuymeler').innerHTML = duymeler.map(function (d, i) { return '<button class="duyme ' + (d[2] || '') + '" type="button" data-i="' + i + '">' + d[0] + '</button>'; }).join('');
@@ -208,6 +209,39 @@
     };
   }
   el('mrModal').addEventListener('click', function (x) { if (x.target === el('mrModal')) el('mrModal').hidden = true; });
+
+  /* ---------- Pəncərə açıq ikən başqa admin eyni müraciətlə işləsə (3 dekabr 2026) ----------
+     Pəncərə açılanda və hər canlı siqnalda (admin-canli.js) müraciətin təzə vəziyyəti yoxlanır.
+     Status və ya bu pəncərənin mesajı başqası tərəfindən dəyişibsə, düymə bağlanır — qonağa ikinci mesaj getmir. */
+  var pencere = null;
+  var DEYISIB = {
+    tesdiq: 'Bu müraciəti bu arada başqa admin təsdiqləyib.',
+    odenildi: 'Bu müraciət bu arada ödənilmiş kimi qeyd olunub.',
+    legv: 'Bu müraciət bu arada ləğv edilib.',
+    yeni: 'Bu müraciətin statusu bu arada dəyişib.'
+  };
+  function pencereIzle(m, sahe) {
+    pencere = { id: m.id, status: m.status, sahe: sahe || null, deyer: sahe ? (m[sahe] || null) : null, bagli: false };
+    window.mrPencereYoxla();
+  }
+  window.mrPencereYoxla = function () {
+    var p = pencere; if (!p || el('mrModal').hidden) return;
+    db.from('muracietler').select('id,status,odenis_mesaj_at,kart_mesaj_at,legv_mesaj_at').eq('id', p.id).maybeSingle().then(function (r) {
+      if (r.error || !r.data || p !== pencere || p.bagli || el('mrModal').hidden) return;
+      var d = r.data, sebeb = null;
+      if (d.status !== p.status) sebeb = DEYISIB[d.status] || 'Bu müraciətin statusu bu arada dəyişib.';
+      else if (p.sahe && (d[p.sahe] || null) !== p.deyer) sebeb = 'Bu mesajı başqa admin indicə göndərib (' + vaxt(d[p.sahe]) + ').';
+      if (!sebeb) return;
+      p.bagli = true;
+      var x = document.createElement('p'); x.className = 'xeberdarliq';
+      x.textContent = sebeb + ' Qonağa ikinci mesaj getməsin deyə bu pəncərədən göndərmək bağlandı.';
+      el('mrmIc').insertBefore(x, el('mrmIc').firstChild);
+      el('mrmDuymeler').innerHTML = '<button class="duyme dolu" type="button">Bağla</button>';
+      el('mrmDuymeler').onclick = function () { el('mrModal').hidden = true; pencere = null; };
+      el('mrmIc').scrollTop = 0;
+      yukle();
+    });
+  };
   function qeydEt(m, sahe) {
     var u = {}; u[sahe] = new Date().toISOString();
     return db.from('muracietler').update(u).eq('id', m.id).then(function (r) { if (r.error) console.error(r.error); return yukle(); });
@@ -249,6 +283,7 @@
         });
       }, 'dolu'], ['Geri', function () {}]]);
     el('mrQayda').oninput = function () { el('mrMetn').value = odenisMesaji(m, el('mrQayda').value); };
+    pencereIzle(m, 'odenis_mesaj_at');
   }
 
   function odenildiAc(m) {
@@ -267,6 +302,7 @@
           });
         });
       }, 'dolu'], ['Geri', function () {}]]);
+    pencereIzle(m);
   }
 
   function kartAc(m) {
@@ -275,6 +311,7 @@
     modal('Kartları göndər',
       insanlar(m) + '<p style="font-size:16px">Mesajda hər nəfərin şəxsi dəvət linki var. Qonaq linki açanda kartını QR ilə görür, şəkil və ya PDF kimi saxlaya bilir.</p>' + onizleSahe(kartMesaji(m)),
       [['WhatsApp-a göndər', function () { waAc(m.telefon, el('mrMetn').value); qeydEt(m, 'kart_mesaj_at'); }, 'dolu'], ['Geri', function () {}]]);
+    pencereIzle(m, 'kart_mesaj_at');
   }
 
   function legvAc(m) {
@@ -312,12 +349,14 @@
     el('mrmIc').onchange = function (x) { if (x.target.name === 'mrSebeb' || x.target.id === 'mrMesajGonder') yenile(); };
     el('mrmIc').oninput = function (x) { if (x.target.id === 'mrSebebMetn') yenile(); if (x.target.id === 'mrMetn') deyisib = true; };
     yenile();
+    pencereIzle(m);
   }
 
   function legvMesajAc(m) {
     var novu = sebebNovu(m.legv_sebebi || '');
     modal('Ləğv mesajı', insanlar(m) + onizleSahe(legvMesaji(m, novu, m.legv_sebebi)),
       [['WhatsApp-a göndər', function () { waAc(m.telefon, el('mrMetn').value); qeydEt(m, 'legv_mesaj_at'); }, 'dolu'], ['Geri', function () {}]]);
+    pencereIzle(m, 'legv_mesaj_at');
   }
 
   function berpaAc(m) {
@@ -332,6 +371,7 @@
           ilk = true; yukle();
         });
       }, 'dolu'], ['Geri', function () {}]]);
+    pencereIzle(m);
   }
 
   /* ---------- Dəvətlər tabında yeni müraciət sayı ---------- */

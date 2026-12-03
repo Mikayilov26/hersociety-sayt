@@ -3,6 +3,8 @@
 // "acar": admin panel bildirişləri açanda ictimai açarı alır (açar yoxdursa, bir dəfə yaradılır və gizli saxlanılır).
 // "test": admin öz telefonuna sınaq bildirişi göndərir.
 // "sirket": hər gün 09:00 (Bakı) pg_cron çağırır (x-acar ilə) — vaxtı çatan şirkət işləri barədə bütün adminlərə bir bildiriş.
+// "sistem": hər gün 09:10 (Bakı) pg_cron çağırır (x-acar ilə) — ehtiyat/Drive/avtomatik iş xətası (hər gün, düzələnə qədər)
+//           və şəkil yeri xatırlatmaları (3 gündən bir). Heç nə yoxdursa, bildiriş getmir.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
@@ -77,6 +79,21 @@ Deno.serve(async (req) => {
         ? `${isler[0].ad} — ${vaxt(isler[0]["fərq"])}`
         : isler.slice(0, 3).map((x) => `• ${x.ad} — ${vaxt(x["fərq"])}`).join("\n") + (isler.length > 3 ? `\n+ daha ${isler.length - 3} iş` : "");
       return json({ ...(await gonder(srv, { title, body, url: "/admin/?tab=sirket", tag: "sirket" })), isler: isler.length });
+    }
+
+    if (action === "sistem") {
+      const { data: a } = await srv.rpc("push_server", { emr: "ayar" });
+      const acar = req.headers.get("x-acar");
+      if (!acar || !a?.acar || acar !== a.acar) return json({ error: "icaze" }, 403);
+      const { data: s, error } = await srv.rpc("sistem_xeberdarliq");
+      if (error) throw error;
+      const xeta = (s?.xeta || []) as string[], xat = (s?.xatirlatma || []) as string[];
+      if (!xeta.length && !xat.length) return json({ gonderildi: 0, xeta: 0, xatirlatma: 0 });
+      const hamisi = xeta.concat(xat);
+      const title = xeta.length ? (xeta.length === 1 ? "Sistem xətası" : `Sistem xətası · ${xeta.length}`) : "Albom: yer boşaldın";
+      const body = hamisi.length === 1 ? hamisi[0] : hamisi.slice(0, 3).map((x) => `• ${x}`).join("\n") + (hamisi.length > 3 ? `\n+ daha ${hamisi.length - 3}` : "");
+      const url = xeta.length ? "/admin/?tab=hesab" : "/admin/?tab=albom";
+      return json({ ...(await gonder(srv, { title, body, url, tag: "sistem" })), xeta: xeta.length, xatirlatma: xat.length });
     }
 
     // Qalanları yalnız admin

@@ -16,10 +16,11 @@
   var gorunus = 'qurulma', arxivGoster = false, acik = {};
   try { gorunus = sessionStorage.getItem('hs-sk') || 'qurulma'; } catch (x) {}
 
-  // Bildirişdən gələndə (/admin/?tab=sirket) birbaşa bu bölmə açılsın
+  // Bildirişdən gələndə (/admin/?tab=sirket, albom, hesab) birbaşa həmin bölmə açılsın
   try {
-    if (new URLSearchParams(location.search).get('tab') === 'sirket') {
-      sessionStorage.setItem('hs-tab', 'sirket');
+    var tabP = new URLSearchParams(location.search).get('tab');
+    if (['sirket', 'albom', 'hesab'].indexOf(tabP) >= 0) {
+      sessionStorage.setItem('hs-tab', tabP);
       history.replaceState(null, '', location.pathname);
     }
   } catch (x) {}
@@ -426,12 +427,10 @@
       r.izah = iz;
       var sorgu;
       if (m) {
-        // Üst-üstə yazılmadan qoruma (admin-canli.js)
-        var yaz = function (mecburi) { var q = db.from('sirket_maddeler').update(r).eq('id', m.id); if (!mecburi && m.updated_at) q = q.eq('updated_at', m.updated_at); return q.select().single(); };
-        sorgu = yaz(false).then(function (x) {
-          if (!x.error || x.error.code !== 'PGRST116' || !window.hsToqqusma) return x;
-          return window.hsToqqusma('maddəni').then(function (b) { return b ? yaz(true) : { legv: true }; });
-        });
+        // Yalnız dəyişən sahələr (izahda — hər bölmə ayrıca) yazılır; eyni yeri başqası dəyişibsə, soruşulur (admin-canli.js)
+        sorgu = window.hsHisseliYaz({ cedvel: 'sirket_maddeler', id: m.id, evvel: m, yeni: r, ne: 'maddəni', alt: ['izah'],
+          altAcar: { izah: IZAH_SAHE.map(function (f) { return f[0]; }) },
+          adlar: IZAH_SAHE.reduce(function (o, f) { o['izah.' + f[0]] = 'izah: ' + f[1]; return o; }, { ad: 'ad', qeyd: 'qeyd', son_tarix: 'son tarix', gun: 'gün', ay: 'ay' }) });
       }
       else {
         var son = maddeler.filter(function (x) { return x.bolme === bolme; }).reduce(function (a, x) { return Math.max(a, x.sira); }, 0);

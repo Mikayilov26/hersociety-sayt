@@ -79,6 +79,7 @@
         var p = (m && m.payload) || {};
         // Öz dəyişikliyimiz: yalnız görüş və şirkət siyahısının "son dəyişiklik vaxtı" təzələnsin (sonrakı düzəlişdə yalandan "bu arada dəyişib" çıxmasın)
         if (p.t && p.t === TAB) { if (p.c === 'events' || p.c === 'sirket_maddeler') qeydEt([p.c], true); return; }
+        if (p.c === 'muracietler' && window.mrPencereYoxla) window.mrPencereYoxla();   // açıq müraciət pəncərəsi dərhal yoxlanır
         if (p.c) qeydEt([p.c]);
       });
       var bu = kanal;
@@ -110,20 +111,82 @@
     if (document.hidden) { gizlenib = Date.now(); return; }
     if (el('app').hidden) return;
     if (gizlenib && Date.now() - gizlenib > 15000) qeydEt(HAMISI);
+    if (window.mrPencereYoxla) window.mrPencereYoxla();   // açıq müraciət pəncərəsi
     if (!qosulub) qosul();
   });
   // Ehtiyat: canlı bağlantı yoxdursa, hər 60 saniyədən bir yoxla
   setInterval(function () { if (!qosulub && !document.hidden && !el('app').hidden) qeydEt(HAMISI); }, 60000);
 
+  /* ---------- Yalnız dəyişən sahələri saxlamaq (3 dekabr 2026) ----------
+     o = { cedvel, id, evvel: formanı açanda olan sətir, yeni: formadakı dəyərlər, ne: 'görüşü', adlar: {sahə: 'Ad'},
+           alt: ['izah'] — json sahələr, açar-açar birləşdirilir, secim: geri qaytarılacaq sütunlar }
+     1) Formada nə dəyişibsə, yalnız o sahələr yazılır.
+     2) Başqa admin bu arada BAŞQA sahəni dəyişibsə — sual yoxdur, hər ikisinin düzəlişi qalır.
+     3) Eyni sahəni ikisi də fərqli dəyişibsə — soruşur, yalnız o sahələrin adı yazılır. */
+  function tarixmi(v) { return typeof v === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v); }
+  function eyni(a, b) {
+    if (a === undefined) a = null; if (b === undefined) b = null;
+    if (a === '' ) a = null; if (b === '') b = null;
+    if (tarixmi(a) && tarixmi(b)) return Date.parse(a) === Date.parse(b);
+    if (typeof a === 'number' || typeof b === 'number') { if (a !== null && b !== null && !isNaN(+a) && !isNaN(+b)) return +a === +b; }
+    return JSON.stringify(a) === JSON.stringify(b);
+  }
+  window.hsHisseliYaz = function (o) {
+    var alt = o.alt || [], evvel = o.evvel || {}, yeni = o.yeni, secim = o.secim || '*';
+    var deyisen = [], altDeyisen = {};
+    Object.keys(yeni).forEach(function (k) {
+      if (alt.indexOf(k) >= 0) {
+        var a = evvel[k] || {}, b = yeni[k] || {}, ks = {};
+        var acarlar = (o.altAcar && o.altAcar[k]) || Object.keys(a).concat(Object.keys(b));   // formada olmayan açarlara toxunulmur
+        acarlar.forEach(function (x) { if (!eyni(a[x], b[x])) ks[x] = true; });
+        if (Object.keys(ks).length) { altDeyisen[k] = Object.keys(ks); deyisen.push(k); }
+      } else if (!eyni(evvel[k], yeni[k])) deyisen.push(k);
+    });
+    function cek() { return db.from(o.cedvel).select(deyisen.concat(['id', 'updated_at']).join(',')).eq('id', o.id).single(); }
+    function yaz(indi, cehd) {
+      // Hazırkı vəziyyətlə toqquşan sahələr: həm mən, həm də başqası dəyişib və dəyərlər fərqlidir
+      var toq = [], u = {};
+      deyisen.forEach(function (k) {
+        if (altDeyisen[k]) {
+          var cari = Object.assign({}, indi[k] || {}), a = evvel[k] || {}, b = yeni[k] || {};
+          altDeyisen[k].forEach(function (x) {
+            if (!eyni(cari[x], a[x]) && !eyni(cari[x], b[x])) toq.push((o.adlar && o.adlar[k + '.' + x]) || x);
+            if (b[x] === undefined) delete cari[x]; else cari[x] = b[x];
+          });
+          u[k] = cari;
+        } else {
+          if (!eyni(indi[k], evvel[k]) && !eyni(indi[k], yeni[k])) toq.push((o.adlar && o.adlar[k]) || k);
+          u[k] = yeni[k];
+        }
+      });
+      var davam = function () {
+        // Oxuyandan sonra kimsə yenə yazıbsa, bir dəfə də təkrarlanır
+        return db.from(o.cedvel).update(u).eq('id', o.id).eq('updated_at', indi.updated_at).select(secim).then(function (r) {
+          if (r.error) return r;
+          if (r.data && r.data.length) return { data: r.data[0], error: null };
+          if (cehd < 2) return cek().then(function (x) { return x.error ? x : yaz(x.data, cehd + 1); });
+          return db.from(o.cedvel).update(u).eq('id', o.id).select(secim).then(function (r2) { return r2.error ? r2 : { data: r2.data[0], error: null }; });
+        });
+      };
+      if (!toq.length) return davam();
+      return window.hsToqqusma(o.ne, toq).then(function (b) { return b ? davam() : { legv: true }; });
+    }
+    if (!deyisen.length) return db.from(o.cedvel).select(secim).eq('id', o.id).then(function (r) { return r.error ? r : { data: r.data[0], error: null, bos: true }; });
+    return cek().then(function (x) { return x.error ? x : yaz(x.data, 1); });
+  };
+
   /* ---------- Üst-üstə yazılmadan qoruma ---------- */
-  // Saxlayanda baza "bu arada başqası dəyişib" deyirsə, soruşur. true = mənimkini yenə də saxla.
-  window.hsToqqusma = function (ne) {
+  // Eyni sahəni başqa admin də dəyişibsə, soruşur. true = mənimkini yenə də saxla.
+  window.hsToqqusma = function (ne, saheler) {
     return new Promise(function (res) {
       var m = el('tesdiq');
       el('tBasliq').textContent = 'Bu arada dəyişdirilib';
-      el('tMetn').textContent = 'Siz düzəldərkən başqa admin bu ' + ne + ' dəyişib. Sizin düzəlişiniz hələ saxlanmayıb. ' +
-        '«Mənimkini saxla» bassanız, onun dəyişikliyinin üzərinə sizinki yazılacaq. «Ləğv et» bassanız, yazdıqlarınız ekranda qalır — ' +
-        'bağlayıb yenidən açanda onun versiyasını görəcəksiniz.';
+      el('tMetn').textContent = saheler && saheler.length
+        ? 'Siz düzəldərkən başqa admin bu ' + ne + ' eyni yerində (' + saheler.join(', ') + ') başqa cür dəyişib. Sizin düzəlişiniz hələ saxlanmayıb. ' +
+          '«Mənimkini saxla» bassanız, yalnız bu yerdə sizinki qalacaq — onun digər dəyişiklikləri toxunulmaz qalır. «Ləğv et» bassanız, yazdıqlarınız ekranda qalır — ' +
+          'bağlayıb yenidən açanda onun versiyasını görəcəksiniz.'
+        : 'Siz düzəldərkən başqa admin bu ' + ne + ' dəyişib. Hesablama bir bütöv olduğu üçün iki versiyanı birləşdirmək olmur. ' +
+          '«Mənimkini saxla» bassanız, sizin versiyanız qalacaq (onunku tarixçədə saxlanılır). «Ləğv et» bassanız, yazdıqlarınız ekranda qalır.';
       el('tBeli').textContent = 'Mənimkini saxla';
       m.hidden = false;
       function bitir(v) { m.hidden = true; el('tBeli').onclick = el('tXeyr').onclick = null; res(v); }

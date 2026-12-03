@@ -760,7 +760,7 @@
     var dyl = [{ ad: 'Saxla', cls: 'dolu', f: function () {
       var qeyd = { ad: el('bmAd').value.trim(), servis_faiz: Math.min(100, eded(el('bmServis').value)), min_mebleg: eded(el('bmMin').value), qeyd: el('bmQeyd').value.trim() || null };
       if (!qeyd.ad) return modalXeta('Məkanın adını yazın.');
-      var s = id ? qoruyaraq('budce_mekanlar', qeyd, m, 'məkanı') : db.from('budce_mekanlar').insert(qeyd).select().single();
+      var s = id ? window.hsHisseliYaz({ cedvel: 'budce_mekanlar', id: id, evvel: m, yeni: qeyd, ne: 'məkanı', adlar: { ad: 'ad', servis_faiz: 'servis haqqı', min_mebleg: 'minimum məbləğ', qeyd: 'qeyd' } }) : db.from('budce_mekanlar').insert(qeyd).select().single();
       s.then(function (r) {
         if (r.legv) return;
         if (r.error) return modalXeta('Saxlamaq alınmadı. Yenidən cəhd edin.');
@@ -796,7 +796,7 @@
       if (!qeyd.ad) return modalXeta('Menyunun adını yazın.');
       if (!(qeyd.qiymet > 0)) return modalXeta('Bir nəfər üçün qiyməti yazın.');
       if (!id) qeyd.mekan_id = x.mekan_id;
-      var s = id ? qoruyaraq('budce_menyular', qeyd, x, 'menyunu') : db.from('budce_menyular').insert(qeyd).select().single();
+      var s = id ? window.hsHisseliYaz({ cedvel: 'budce_menyular', id: id, evvel: x, yeni: qeyd, ne: 'menyunu', adlar: { ad: 'ad', qiymet: 'qiymət', terkib: 'nə daxildir' } }) : db.from('budce_menyular').insert(qeyd).select().single();
       s.then(function (r) {
         if (r.legv) return;
         if (r.error) return modalXeta('Saxlamaq alınmadı. Yenidən cəhd edin.');

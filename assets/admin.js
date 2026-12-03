@@ -396,18 +396,13 @@
     };
     if (melumat.price !== null && isNaN(melumat.price)) { el('fXeta').hidden = false; el('fXeta').textContent = 'Qiyməti rəqəmlə yazın.'; return; }
     if (melumat.capacity !== null && isNaN(melumat.capacity)) { el('fXeta').hidden = false; el('fXeta').textContent = 'Yer sayını rəqəmlə yazın.'; return; }
-    // Üst-üstə yazılmadan qoruma: bu arada başqa admin dəyişibsə, soruşulur (admin-canli.js)
-    var gYaz = function (mecburi) {
-      var q = db.from('events').update(melumat).eq('id', redakte.id);
-      if (!mecburi && redakte.updated_at) q = q.eq('updated_at', redakte.updated_at);
-      return q.select('id');
-    };
-    var sorgu = !redakte ? db.from('events').insert(melumat) : gYaz(false).then(function (r) {
-      if (r.error || (r.data && r.data.length) || !window.hsToqqusma) return r;
-      return window.hsToqqusma('görüşü').then(function (b) { return b ? gYaz(true) : { legv: true }; });
+    // Yalnız dəyişən sahələr yazılır; başqa admin eyni sahəni dəyişibsə, soruşulur (admin-canli.js)
+    var sorgu = !redakte ? db.from('events').insert(melumat) : !window.hsHisseliYaz ? db.from('events').update(melumat).eq('id', redakte.id) : window.hsHisseliYaz({
+      cedvel: 'events', id: redakte.id, evvel: redakte, yeni: melumat, ne: 'görüşü', secim: 'id',
+      adlar: { title: 'görüşün adı', topic: 'mövzu', guest_name: 'qonaq', guest_title: 'qonağın titulu', starts_at: 'tarix/saat', time_tbd: 'saat bəlli deyil', venue: 'məkan', venue_detail: 'məkanın alt sətri', card_note: 'kartdakı cümlə', map_url: 'xəritə linki', published: 'saytda göstər', price: 'qiymət', capacity: 'yer sayı', seats_full: 'yerlər dolub' }
     });
     sorgu.then(function (r) {
-      if (r.legv) { el('fXeta').hidden = false; el('fXeta').textContent = 'Saxlanmadı: bu görüşü başqa admin dəyişib. Formanı bağlayıb yenidən açsanız, onun versiyasını görəcəksiniz.'; return; }
+      if (r.legv) { el('fXeta').hidden = false; el('fXeta').textContent = 'Saxlanmadı. Formanı bağlayıb yenidən açsanız, digər adminin versiyasını görəcəksiniz.'; return; }
       if (r.error) { el('fXeta').hidden = false; el('fXeta').textContent = 'Saxlanmadı. Yenidən cəhd edin.'; console.error(r.error); return; }
       el('gorusForm').hidden = true;
       bildir(redakte ? 'Dəyişikliklər saxlandı. Saytda artıq görünür.' : 'Yeni görüş əlavə olundu. Saytda artıq görünür.');
