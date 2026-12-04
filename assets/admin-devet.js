@@ -54,7 +54,7 @@
     el('dvSiyahi').hidden = true; el('dvDetal').hidden = false;
     el('dvTarix').textContent = tarix(cari);
     el('dvBasliq').textContent = cari.title + (cari.guest_name ? ' · ' + cari.guest_name : '');
-    el('kartNetice').hidden = true; el('kXeta').hidden = true; el('kartAcilan').open = false; el('girisAcilan').open = false; el('kAd').value = ''; el('dvAxtar').value = ''; axtaris = '';
+    el('kartNetice').hidden = true; el('kXeta').hidden = true; el('kartAcilan').open = false; kFormSifirla(); el('girisAcilan').open = false; el('kAd').value = ''; el('dvAxtar').value = ''; axtaris = '';
     girisVeziyyeti();
     biletleriYukle();
     // Müraciətlər yalnız tarixi keçməmiş görüşlərdə
@@ -83,7 +83,7 @@
     if (!secToxunub && yeni) dvSec('mr');
   };
   function biletleriYukle() {
-    return db.from('tickets').select('id,num,name,code,secret,revoked,checked_in_at,checked_in_via,created_by,created_at').eq('event_id', cari.id).order('num').then(function (r) {
+    return db.from('tickets').select('id,num,name,code,secret,revoked,checked_in_at,checked_in_via,created_by,created_at,odenis,mebleg,odenis_qeyd,muraciet_id').eq('event_id', cari.id).order('num').then(function (r) {
       if (r.error) throw r.error;
       biletler = r.data || [];
       var aktiv = biletler.filter(function (b) { return !b.revoked; });
@@ -104,7 +104,11 @@
     el('dvQonaqlar').innerHTML = list.map(function (b) {
       var st = b.revoked ? 'ləğv olunub' + (b.checked_in_at ? ' · əvvəl daxil olmuşdu' : '') : b.checked_in_at ? 'gəlib' + (saatsiz(b) ? '' : ' · ' + HS.hisseler(b.checked_in_at).saat) : 'gözlənilir';
       return '<div class="qonaq-setir' + (b.revoked ? ' legv' : '') + '"><div><div class="ad">№ ' + HS.pad(b.num) + ' · ' + e(b.name) + '</div>' +
-        '<div class="alt">Kod ' + b.code + ' · ' + st + '</div></div><div class="duymeler">' +
+        '<div class="alt">Kod ' + b.code + ' · ' + st + '</div>' +
+        (b.odenis === 'pulsuz' ? '<div class="alt"><i>Ödənişsiz' + (b.odenis_qeyd ? ' · ' + e(b.odenis_qeyd) : '') + '</i></div>'
+          : b.odenis === 'odenisli' ? '<div class="alt"><i>Ödənişli · ' + (+b.mebleg) + ' AZN</i></div>'
+          : b.muraciet_id ? '<div class="alt"><i>Müraciətdən</i></div>' : '') +
+        '</div><div class="duymeler">' +
         (b.revoked ? '<button class="duyme kicik" type="button" data-berpa="' + b.id + '">Bərpa et</button>' :
           '<button class="duyme kicik" type="button" data-kart="' + b.id + '">Kart</button><button class="duyme kicik tehlike" type="button" data-legv="' + b.id + '">Ləğv</button>') +
         '</div></div>';
@@ -142,6 +146,32 @@
     };
   }
 
+  /* ---------- Kart yarat: ödənişli / ödənişsiz (4 dekabr) ---------- */
+  var kOdenis = null;
+  function kStandart() { return cari && cari.price != null ? +cari.price : null; }
+  function kReqem(v) { v = String(v || '').replace(',', '.').trim(); return v === '' ? null : parseFloat(v); }
+  function kOdenisSec(v) {
+    kOdenis = v;
+    el('kOdenis').querySelectorAll('[data-kod]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-kod') === v)); });
+    el('kOdenisli').hidden = v !== 'odenisli'; el('kPulsuz').hidden = v !== 'pulsuz';
+    if (v === 'odenisli') {
+      var st = kStandart();
+      el('kStandart').textContent = st != null ? 'Standart qiymət: ' + st + ' AZN' : 'Görüşə standart qiymət yazılmayıb — məbləği özünüz yazın.';
+      el('kFaiz').disabled = st == null;
+      if (!el('kMebleg').value && st != null) { el('kFaiz').value = ''; el('kMebleg').value = st; }
+    }
+  }
+  function kFormSifirla() { kOdenis = null; el('kFaiz').value = ''; el('kMebleg').value = ''; el('kQeyd').value = ''; kOdenisSec(null); }
+  el('kOdenis').addEventListener('click', function (x) { var b = x.target.closest('[data-kod]'); if (b) kOdenisSec(b.getAttribute('data-kod')); });
+  el('kFaiz').addEventListener('input', function () {
+    var st = kStandart(), f = kReqem(this.value);
+    if (st != null) el('kMebleg').value = Math.round(st * (100 - Math.min(100, Math.max(0, f || 0))) / 100 + 1e-9);
+  });
+  el('kMebleg').addEventListener('input', function () {
+    var st = kStandart(), m = kReqem(this.value);
+    if (st && m != null && !isNaN(m)) el('kFaiz').value = (Math.round(Math.min(100, Math.max(0, (1 - m / st) * 100)) * 100) / 100).toString().replace('.', ',');
+  });
+
   /* ---------- Kart yarat ---------- */
   el('kartForm').addEventListener('submit', function (ev) {
     ev.preventDefault();
@@ -151,12 +181,17 @@
     if (!ad) { el('kXeta').hidden = false; el('kXeta').textContent = 'Qonağın adını yazın.'; return; }
     if (!(num >= 1 && num <= 9999)) { el('kXeta').hidden = false; el('kXeta').textContent = 'Dəvət nömrəsini yazın.'; return; }
     if (biletler.some(function (b) { return b.num === num && !b.revoked; })) { el('kXeta').hidden = false; el('kXeta').textContent = '№ ' + HS.pad(num) + ' artıq istifadə olunub. Başqa nömrə yazın.'; return; }
+    if (!kOdenis) { el('kXeta').hidden = false; el('kXeta').textContent = 'Qonaq ödəyir? “Ödənişli” və ya “Ödənişsiz” seçin.'; return; }
+    var mebleg = kOdenis === 'odenisli' ? kReqem(el('kMebleg').value) : null;
+    if (kOdenis === 'odenisli' && (mebleg == null || isNaN(mebleg) || mebleg < 0)) { el('kXeta').hidden = false; el('kXeta').textContent = 'Ödəyəcəyi məbləği yazın.'; return; }
+    var odenisQeyd = kOdenis === 'pulsuz' ? (el('kQeyd').value.trim() || null) : null;
     var cehd = 0;
     (function yarat() {
-      var yeni = { event_id: cari.id, num: num, name: ad, code: HS.yeniKod(), secret: HS.yeniSirr(), created_by: (db.auth && el('hEmail').textContent) || null };
+      var yeni = { event_id: cari.id, num: num, name: ad, code: HS.yeniKod(), secret: HS.yeniSirr(), created_by: (db.auth && el('hEmail').textContent) || null,
+        odenis: kOdenis, mebleg: mebleg == null ? null : Math.round(mebleg * 100) / 100, odenis_qeyd: odenisQeyd };
       db.from('tickets').insert(yeni).then(function (r) {
         if (r.error) { if (r.error.code === '23505' && cehd++ < 3) return yarat(); return xeta(r.error); }
-        el('kAd').value = '';
+        el('kAd').value = ''; kFormSifirla();
         biletler.push(Object.assign({ id: 'yeni', revoked: false, checked_in_at: null }, yeni));
         kartGoster(yeni); biletleriYukle();
       });

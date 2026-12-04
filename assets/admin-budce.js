@@ -130,21 +130,28 @@
      Görüşün müraciətləri bazadan oxunur (yalnız oxunur, heç nə yazılmır). Ləğv və silinmiş müraciətlər hesaba düşmür.
      İki görünüş: "hamisi" — ödəyənlər + ödəniş gözləyənlər + yeni; "odeyen" — yalnız ödəyənlər. */
   var mrKes = {}, mrGedir = {};
-  var MR_AD = { odenildi: 'Ödənilib', tesdiq: 'Ödəniş gözləyir', yeni: 'Yeni — təsdiqlənməyib' };
+  var MR_AD = { odenildi: 'Ödənilib', el: 'Əl ilə kart — ödənişli', tesdiq: 'Ödəniş gözləyir', yeni: 'Yeni — təsdiqlənməyib' };
   function mrYukle(id) {
     if (!id) return Promise.resolve(null);
     if (mrGedir[id]) return mrGedir[id];
     mrGedir[id] = Promise.all([
       db.from('muracietler').select('id,status,adlar,cem,qiymet,nefer_qiymetler,link_id,silinib_at').eq('event_id', id),
-      db.from('tickets').select('muraciet_id,revoked').eq('event_id', id).not('muraciet_id', 'is', null),
+      db.from('tickets').select('muraciet_id,revoked,odenis,mebleg,odenis_qeyd').eq('event_id', id),
       db.from('xususi_linkler').select('id,ad').eq('event_id', id)
     ]).then(function (r) {
       delete mrGedir[id];
       for (var i = 0; i < r.length; i++) if (r[i].error) throw r[i].error;
-      var kart = {}, link = {};
-      (r[1].data || []).forEach(function (t) { var k = kart[t.muraciet_id] = kart[t.muraciet_id] || { hamisi: 0, aktiv: 0 }; k.hamisi++; if (!t.revoked) k.aktiv++; });
+      var kart = {}, link = {}, el_ = { odenisli: [], pulsuz: [], qeydsiz: 0 };
+      (r[1].data || []).forEach(function (t) {
+        if (t.muraciet_id) { var k = kart[t.muraciet_id] = kart[t.muraciet_id] || { hamisi: 0, aktiv: 0 }; k.hamisi++; if (!t.revoked) k.aktiv++; return; }
+        // Dəvətlərdə əl ilə yaradılan kartlar (ləğv olunmuşlar düşmür)
+        if (t.revoked) return;
+        if (t.odenis === 'odenisli') el_.odenisli.push(eded(t.mebleg));
+        else if (t.odenis === 'pulsuz') el_.pulsuz.push(t.odenis_qeyd || '');
+        else el_.qeydsiz++;
+      });
       (r[2].data || []).forEach(function (l) { link[l.id] = l.ad; });
-      mrKes[id] = { list: (r[0].data || []).filter(function (m) { return !m.silinib_at && m.status !== 'legv'; }), kart: kart, link: link, vaxt: new Date() };
+      mrKes[id] = { list: (r[0].data || []).filter(function (m) { return !m.silinib_at && m.status !== 'legv'; }), kart: kart, link: link, el: el_, vaxt: new Date() };
       return mrKes[id];
     }, function (x) { delete mrGedir[id]; throw x; });
     return mrGedir[id];
@@ -154,7 +161,12 @@
     var K = mrKes[id]; if (!K) return null;
     var g = gorus(id), st = g && g.price != null ? eded(g.price) : 0;
     var S = { yox: false, gr: {}, qiy: { hamisi: {}, odeyen: {} }, menbe: { hamisi: {}, odeyen: {} } };
-    ['odenildi', 'tesdiq', 'yeni'].forEach(function (k) { S.gr[k] = { m: 0, n: 0, pul: 0 }; });
+    ['odenildi', 'el', 'tesdiq', 'yeni'].forEach(function (k) { S.gr[k] = { m: 0, n: 0, pul: 0 }; });
+    // Əl ilə yaradılan kartlar: ödənişlilər hər iki görünüşdə "ödəyib" sayılır, ödənişsizlər xərcə düşür
+    S.gr.el.m = S.gr.el.n = K.el.odenisli.length;
+    S.gr.el.pul = K.el.odenisli.reduce(function (a, b) { return a + b; }, 0);
+    S.pulsuzKart = K.el.pulsuz.length; S.pulsuzQeyd = K.el.pulsuz.filter(Boolean); S.qeydsiz = K.el.qeydsiz;
+    K.el.odenisli.forEach(function (q) { ['hamisi', 'odeyen'].forEach(function (v) { S.qiy[v][q] = (S.qiy[v][q] || 0) + 1; S.menbe[v]['Əl ilə kart'] = (S.menbe[v]['Əl ilə kart'] || 0) + 1; }); });
     K.list.forEach(function (m) {
       var n = m.adlar.length;
       var l = m.nefer_qiymetler && m.nefer_qiymetler.length ? m.nefer_qiymetler.map(eded) : m.adlar.map(function () { return m.qiymet != null ? eded(m.qiymet) : st; });
@@ -173,11 +185,12 @@
   }
   function mrHesabla(d, id, v) {
     var S = mrStat(id), r = { yox: !S };
-    S = S || { gr: { odenildi: { m: 0, n: 0, pul: 0 }, tesdiq: { m: 0, n: 0, pul: 0 }, yeni: { m: 0, n: 0, pul: 0 } } };
-    var gr = v === 'odeyen' ? ['odenildi'] : ['odenildi', 'tesdiq', 'yeni'];
+    S = S || { gr: { odenildi: { m: 0, n: 0, pul: 0 }, el: { m: 0, n: 0, pul: 0 }, tesdiq: { m: 0, n: 0, pul: 0 }, yeni: { m: 0, n: 0, pul: 0 } }, pulsuzKart: 0 };
+    var gr = (v === 'odeyen' ? ['odenildi', 'el'] : ['odenildi', 'el', 'tesdiq', 'yeni']).filter(function (k) { return k !== 'el' || S.gr.el.n; });
     r.gr = gr.map(function (k) { return { k: k, ad: MR_AD[k], n: S.gr[k].n, m: S.gr[k].m, pul: S.gr[k].pul }; });
     r.odeyen = gr.reduce(function (a, k) { return a + S.gr[k].n; }, 0);
-    r.pulsuz = tam(d.mr.pulsuz);
+    r.pulsuzKart = S.pulsuzKart || 0; r.pulsuzEl = tam(d.mr.pulsuz);
+    r.pulsuz = r.pulsuzKart + r.pulsuzEl;
     r.adam = r.odeyen + r.pulsuz;
     if (d.mr.menyu === 'qarisiq') {
       r.menyuSay = 0; r.yemek = 0;
@@ -382,7 +395,7 @@
         '<p class="etiket" style="margin-top:6px">Menyu</p>' +
         '<div class="filtrler" role="group" aria-label="Menyu"><button type="button" data-mrm="tek" aria-pressed="' + (d.mr.menyu !== 'qarisiq') + '">Bir menyu — hamıya</button><button type="button" data-mrm="qarisiq" aria-pressed="' + (d.mr.menyu === 'qarisiq') + '">Qarışıq — əl ilə</button></div>' +
         '<div class="sahe" id="bdMrMenyuQutu"><label for="bdMrMenyu">Hamıya düşən menyu</label><select id="bdMrMenyu"></select></div>' +
-        '<div class="bd-qrup"><label for="bdMrPul">Ödənişsiz <small>(aparıcılar, qonaq, fotoqraf…)</small></label><input id="bdMrPul" inputmode="numeric" value="' + giris(d.mr.pulsuz) + '" placeholder="0"><span>nəfər</span></div>' +
+        '<div class="bd-qrup"><label for="bdMrPul">Əlavə ödənişsiz <small>(kartı olmayanlar: aparıcılar, fotoqraf…; kartla ödənişsizlər özü düşür)</small></label><input id="bdMrPul" inputmode="numeric" value="' + giris(d.mr.pulsuz) + '" placeholder="0"><span>nəfər</span></div>' +
       '</div>' +
       // ---- Dəqiq hesab ----
       '<div class="panel" id="bdPMenyular"><h2>Menyular</h2><p class="bd-ipucu">Hər menyudan neçə nəfər yeyəcək? Lazım olmayanı 0 saxlayın.</p><div id="bdMenyuSay"></div></div>' +
@@ -628,6 +641,8 @@
     var mSay = G.odenildi.m + G.tesdiq.m + G.yeni.m, nSay = G.odenildi.n + G.tesdiq.n + G.yeni.n;
     q.innerHTML = '<div class="bd-mr-qeyd"><b>' + mSay + ' müraciət · ' + nSay + ' nəfər</b>' +
       '<span>' + G.odenildi.n + ' nəfər ödəyib · ' + G.tesdiq.n + ' nəfər ödəniş gözləyir · ' + G.yeni.n + ' nəfər yeni (təsdiqlənməyib)</span>' +
+      (G.el.n || S.pulsuzKart ? '<span>Əl ilə kartlar: ' + G.el.n + ' ödənişli' + (G.el.n ? ' (' + pul(G.el.pul) + ')' : '') + ' · ' + S.pulsuzKart + ' ödənişsiz' + (S.pulsuzQeyd.length ? ' — ' + e(S.pulsuzQeyd.join(', ')) : '') + '</span>' : '') +
+      (S.qeydsiz ? '<span class="bd-mr-kohne">Ödənişi qeyd olunmamış ' + S.qeydsiz + ' köhnə kart hesaba düşmür.</span>' : '') +
       '<small>Yenilənib: ' + HS.hisseler(K.vaxt.toISOString()).saat + ' · <button type="button" class="bd-link" id="bdMrYenile">indi yenilə</button></small></div>';
     el('bdMrYenile').onclick = function () { delete mrKes[id]; yenile(); };
     // Bölgü: qiymətə və mənbəyə görə
@@ -647,7 +662,7 @@
     if (r.diger) s('Digər xərclər', pul(r.diger));
     s('Ümumi xərc', pul(r.xerc), 'cem');
     r.gr.forEach(function (x) { s(x.ad + ' (' + x.n + ' nəfər)', pul(x.pul)); });
-    if (r.pulsuz) s('Ödənişsiz (' + r.pulsuz + ' nəfər)', pul(0));
+    if (r.pulsuz) s('Ödənişsiz (' + r.pulsuz + ' nəfər' + (r.pulsuzKart && r.pulsuzEl ? ': ' + r.pulsuzKart + ' kartla + ' + r.pulsuzEl + ' əlavə' : '') + ')', pul(0));
     if (r.sponsor) s('Sponsor dəstəyi', pul(r.sponsor));
     s('Ümumi gəlir', pul(r.gelir), 'cem');
     s(r.qalan >= 0 ? 'Qalan' : 'Çatışmayan', pul(r.qalan), 'esas' + (r.qalan < 0 ? ' menfi' : ''));
@@ -840,7 +855,7 @@
       s('MÜRACİƏTLƏRDƏN', 'Hamısı ödəsə', 'Yalnız ödəyənlər');
       var A = mrHesabla(d, cari.event_id, 'hamisi'), B = mrHesabla(d, cari.event_id, 'odeyen');
       if (A.yox) s('Müraciətlər yüklənməyib — hesablamanı açıb yenidən yükləyin');
-      ['odenildi', 'tesdiq', 'yeni'].forEach(function (k) {
+      ['odenildi', 'el', 'tesdiq', 'yeni'].forEach(function (k) {
         var a = A.gr.filter(function (x) { return x.k === k; })[0], b = B.gr.filter(function (x) { return x.k === k; })[0];
         s(MR_AD[k] + ' — nəfər', a ? a.n : 0, b ? b.n : 0); s(MR_AD[k] + ' — AZN', yuvarla(a ? a.pul : 0), yuvarla(b ? b.pul : 0));
       });

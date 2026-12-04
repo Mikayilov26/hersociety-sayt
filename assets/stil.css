@@ -734,3 +734,4 @@ img,video,canvas,svg,input,select,textarea{max-width:100%}
 .bd-mr-qeyd small{font-size:15px;font-style:italic;opacity:.85}
 .bd-mr-bolgu{display:flex;flex-direction:column;gap:4px;font-size:17px;line-height:1.45;font-variant-numeric:lining-nums}
 .bd-mr-bolgu .etiket{margin-top:6px}
+.bd-mr-kohne{font-size:15px!important;font-style:italic;opacity:.8}
