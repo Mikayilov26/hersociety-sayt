@@ -40,7 +40,23 @@
     if (!w) location.href = waLink(t, metn);
   }
   function qiymet(m) { return m.qiymet != null ? +m.qiymet : (ev.price != null ? +ev.price : null); }
-  function cem(m) { var q = qiymet(m); return q == null ? null : Math.round(q * m.adlar.length * 100) / 100; }
+  // Yeni müraciətlərdə hər nəfərin qiyməti göndərilən anda saxlanır (endirimlə); köhnələrdə görüşün qiyməti
+  function neferler(m) {
+    if (m.nefer_qiymetler && m.nefer_qiymetler.length) return m.nefer_qiymetler.map(Number);
+    var q = qiymet(m); return q == null ? null : m.adlar.map(function () { return q; });
+  }
+  function cem(m) {
+    if (m.cem != null) return +m.cem;
+    var l = neferler(m); return l == null ? null : Math.round(l.reduce(function (a, b) { return a + b; }, 0) * 100) / 100;
+  }
+  function haqqYazi(m) {
+    var l = neferler(m); if (!l) return null;
+    if (l.length === 1) return azn(l[0]);
+    var eyni = l.every(function (x) { return x === l[0]; });
+    return (eyni ? azn(l[0]) + ' × ' + l.length : l.map(function (x) { return (Math.round(x * 100) / 100).toString().replace('.', ','); }).join(' + ')) + ' = ' + azn(cem(m));
+  }
+  var linkAd = {};
+  function menbe(m) { return m.link_id ? (linkAd[m.link_id] || 'Xüsusi link') : (m.nefer_qiymetler ? 'Sayt' : ''); }
   function azn(x) { return (Math.round(x * 100) / 100).toString().replace('.', ',') + ' AZN'; }
   function boyuk(w) { return w ? w.charAt(0).toLocaleUpperCase('az') + w.slice(1) : w; }
   function xanim(m) { return boyuk(m.adlar[0].split(' ')[0]) + ' xanım'; }
@@ -51,11 +67,11 @@
 
   /* ---------- Mesajlar ---------- */
   function odenisMesaji(m, qayda) {
-    var g = gorusYazi(), n = m.adlar.length, q = qiymet(m), c = cem(m);
+    var g = gorusYazi(), n = m.adlar.length, h = haqqYazi(m);
     var s = 'Salam, ' + xanim(m) + '! HER Society-dən yazırıq 🌸\n\n' +
       g.tarix + ' tarixində keçiriləcək ' + g.ad + ' görüşünə müraciətiniz üçün təşəkkür edirik. ' +
       (n > 1 ? n + ' nəfərlik yeriniz' : 'Yeriniz') + ' sizin üçün saxlanılır.\n\n';
-    if (q != null) s += 'İştirak haqqı: ' + (n > 1 ? azn(q) + ' × ' + n + ' = ' + azn(c) : azn(q)) + '\n';
+    if (h) s += 'İştirak haqqı: ' + h + '\n';
     if (qayda) s += qayda.trim() + '\n';
     s += '\nÖdənişdən sonra dəvət kartınızı göndərəcəyik.\n\n' +
       'İştirak şərtləri: https://hersociety.az/qaydalar\nGeri qaytarma siyasəti: https://hersociety.az/geri-qaytarma';
@@ -97,6 +113,11 @@
   window.mrYenile = function () { if (ev) return yukle(); };
   function yukle() {
     var id = ev.id;
+    db.from('xususi_linkler').select('id,ad').eq('event_id', id).then(function (r) {
+      if (r.error || !r.data) return;
+      r.data.forEach(function (l) { linkAd[l.id] = l.ad; });
+      if (ev && ev.id === id && list.length) ciz();
+    });
     return db.from('muracietler').select('*').eq('event_id', id).order('created_at', { ascending: false }).then(function (r) {
       if (r.error) throw r.error;
       if (!ev || ev.id !== id) return;
@@ -161,15 +182,18 @@
     var alt = [n + ' nəfər'];
     if (c != null) alt.push(azn(c));
     alt.push(vaxt(m.created_at));
+    var mn = menbe(m);
     var qeyd = m.status === 'tesdiq' && m.odenis_mesaj_at ? 'Ödəniş mesajı göndərilib' : m.status === 'odenildi' && m.kart_mesaj_at ? 'Kart göndərilib ✓' : m.status === 'legv' && m.legv_sebebi ? 'Səbəb: ' + m.legv_sebebi : '';
     return '<div class="mr-kart mr-' + m.status + (ac ? ' acik' : '') + '">' +
       '<div class="mr-bas"><div class="mr-ad">' + e(m.adlar[0]) + (n > 1 ? ' <small>+' + (n - 1) + '</small>' : '') + '</div>' +
         '<button type="button" class="mr-daha" data-daha="' + m.id + '" aria-expanded="' + ac + '" aria-label="Ətraflı">' + (ac ? '×' : '⋯') + '</button></div>' +
       '<div class="mr-alt">' + alt.join(' · ') + '</div>' +
+      (mn ? '<div class="mr-menbe">' + e(mn) + '</div>' : '') +
       (qeyd ? '<div class="mr-qeyd">' + e(qeyd) + '</div>' : '') +
       (ac ? '<div class="mr-ic">' +
         (n > 1 ? '<div class="mr-adlar">' + m.adlar.map(function (a, i) { return (i + 1) + '. ' + e(a); }).join('<br>') + '</div>' : '') +
         '<a class="mr-nomre" href="' + (MOBIL ? waTetbiq(m.telefon, '') : waLink(m.telefon, '')) + '">' + nomreGoster(m.telefon) + ' · WhatsApp</a>' +
+        (neferler(m) && n > 1 ? '<div class="mr-iz">İştirak haqqı: ' + e(haqqYazi(m)) + '</div>' : '') +
         (iz.length ? '<div class="mr-iz">' + iz.join('<br>') + '</div>' : '') +
         '<div class="mr-elave">' + elaveDuymeler(m).map(function (x) { return '<button class="duyme kicik ' + (x[2] || '') + '" type="button" data-mr="' + x[0] + '" data-id="' + m.id + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '</div>' : '') +
@@ -268,7 +292,7 @@
     var qayda = ''; try { qayda = localStorage.getItem('hs-odenis-qayda') || ''; } catch (x) {}
     modal(yeniden ? 'Ödəniş mesajı' : 'Təsdiq və ödəniş mesajı',
       insanlar(m) +
-      (qiymet(m) == null ? '<p class="xeberdarliq">Görüşə qiymət yazılmayıb. Görüşlər → Düzəlt bölməsində qiyməti yazsanız, məbləğ mesaja avtomatik düşəcək.</p>' : '') +
+      (neferler(m) == null ? '<p class="xeberdarliq">Görüşə qiymət yazılmayıb. Görüşlər → Düzəlt bölməsində qiyməti yazsanız, məbləğ mesaja avtomatik düşəcək.</p>' : '') +
       '<div class="sahe"><label for="mrQayda">Ödəniş qaydası (yadda qalır)</label><textarea id="mrQayda" rows="3" placeholder="məs. Ödəniş linki və ya kart nömrəsi">' + e(qayda) + '</textarea></div>' +
       onizleSahe(odenisMesaji(m, qayda)),
       [[yeniden ? 'WhatsApp-a göndər' : 'Təsdiqlə və WhatsApp-a göndər', function () {

@@ -12,6 +12,7 @@ Bu qovluq Supabase-dəki (layihə `bxykddiqsxwnwfrgnutm`) canlı bazanın tam t�
 | `06_albom_bir_acik.sql` | Eyni anda yalnız bir açıq albom (bazada qayda) və `albom_ac()` |
 | `10_muracietler.sql` | İştirak müraciətləri (saytdan forma → admin: təsdiq / ödənildi → kartlar / ləğv), görüşdə qiymət, yer sayı, “yerlər dolub”; admin telefonuna bildiriş (gizli.push, gizli.push_abune, `bildiris` funksiyası) |
 | `11_sirket.sql`, `11b_sirket_siyahi.sql`, `11c_sirket_izah.sql` | Şirkət idarəsi: HERSOCIETY AZ MMC yoxlama siyahısı (birdəfəlik, aylıq/rüblük/illik, hər görüş üçün, dəyişiklik arayışı), işarələmə (`sirket_isarele`, silinmir), tarixçə, hər gün 09:00 Bakı adminlərə xatırlatma (`sirket_bugun` → `bildiris` action `sirket`, cron `sirket-xatirlatma`). Hər maddənin izahı `assets/sirket-izah.json`-da (id ilə), adminlərin düzəlişi `sirket_maddeler.izah`-da üstün gəlir |
+| `14_qiymet_qaydalari.sql` | Qiymət qaydaları (4 dekabr 2026): görüşün standart qiyməti + saytda endirim (tək müraciət %, birlikdə gələnlərə 1–5-ci nəfər üzrə %), “qiyməti saytda göstər”; bir görüşə bir neçə xüsusi link (`xususi_linkler`, `?d=<kod>`, köhnə `?g=<id>` də işləyir, silinmir — söndürülür); müraciətdə hər nəfərin qiyməti və cəmi göndərilən anda saxlanır (`nefer_qiymetler`, `cem`, `link_id`). Tam AZN-ə yuvarlaq |
 | `09_budce.sql` | Büdcə: məkanlar, menyular, hesablamalar, hesablamanın tarixçəsi (yalnız adminlər; silmə icazəsi yoxdur) |
 
 Köhnə `001_quruluş.sql` və `002_rey_formasi.sql` tarixçə üçün qalır; hazırkı vəziyyət bu qovluqdadır.

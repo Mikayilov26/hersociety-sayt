@@ -13,7 +13,13 @@
   // Xüsusi link (?g=<görüş id>): gizli görüş yalnız bu linki açana növbəti görüş kimi görünür
   var xususiId = (new URLSearchParams(location.search).get('g') || '').toLowerCase();
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(xususiId)) xususiId = '';
-  var xususi = null;
+  // Yeni xüsusi link (?d=<kod>): hər linkin öz endirimi var
+  var xususiKod = new URLSearchParams(location.search).get('d') || '';
+  if (!/^[A-Za-z0-9]{6,12}$/.test(xususiKod)) xususiKod = '';
+  var xususi = null, xususiYox = false;
+  var yalnizDevet = document.documentElement.classList.contains('yalniz-devet');
+  if (yalnizDevet && !xususiId && !xususiKod) { document.documentElement.classList.remove('yalniz-devet'); yalnizDevet = false; }
+  var saytQiymet = {};   // görüş id → qiymət (yalnız "saytda göstər" açıqdırsa)
 
   /* ---------- Naviqasiya ---------- */
   var gorunusler = ['ana', 'gorusler', 'haqqimizda', 'albom'];
@@ -21,6 +27,7 @@
   function goster() {
     var h = (location.hash || '#ana').slice(1);
     if (h === 'rey') h = 'albom';
+    if (yalnizDevet) h = 'ana';
     if (gorunusler.indexOf(h) < 0) h = 'ana';
     document.querySelectorAll('[data-view]').forEach(function (v) { v.hidden = v.getAttribute('data-view') !== h; });
     document.querySelectorAll('[data-nav]').forEach(function (a) {
@@ -65,8 +72,36 @@
     var s = document.createElement('script'); s.type = 'application/ld+json'; s.id = 'sxemTedbir'; s.textContent = JSON.stringify(d);
     document.head.appendChild(s);
   }
+  function azn(x) { return (+x) + ' AZN'; }
+  var SIRA = ['1-ci', '2-ci', '3-cü', '4-cü', '5-ci'];
+  // İştirak haqqı bloku (yalnız qiymət göstərilirsə)
+  function haqqHtml(q) {
+    if (!q || !q.cedvel) return '';
+    var tek = q.cedvel[0][0], st = q.standart, bes = q.cedvel[4];
+    var s = '<div class="haqq"><span class="etiket">İştirak haqqı</span><span class="haqq-qiymet">' +
+      (st > tek ? '<s>' + azn(st) + '</s>' : '') + azn(tek) + '</span>';
+    // Birlikdə gələnlər üçün fərqli qiymət varsa, qısa izah
+    var qrupFerqli = bes.some(function (v) { return v !== tek; });
+    if (qrupFerqli) {
+      var hisse = [], i = 1;
+      while (i < 5) {
+        var j = i; while (j + 1 < 5 && bes[j + 1] === bes[i]) j++;
+        hisse.push((i === j ? SIRA[i] : (i + 1) + '–' + SIRA[j]) + ' qonaq — ' + azn(bes[i]));
+        i = j + 1;
+      }
+      s += '<p class="haqq-qrup">Birlikdə gələnlər üçün: 1-ci qonaq — ' + azn(bes[0]) + ', ' + hisse.join(', ') + '</p>';
+    }
+    return s + '</div>';
+  }
   function novbetiKart(g) {
     var k = el('novbetiKart');
+    if (!g && xususiYox) {
+      k.innerHTML = '<div class="devet"><div class="devet-ic"><p class="etiket" lang="en">HER Society</p>' +
+        '<h3>Bu dəvət linki artıq aktiv deyil</h3><p class="qeyd-italik">Yeni görüşlərimizi Instagram səhifəmizdə izləyə bilərsiniz.</p>' +
+        '<a class="duyme dolu" href="https://instagram.com/hersociety.az" target="_blank" rel="noopener">@hersociety.az</a></div></div>';
+      return;
+    }
+    if (!g && yalnizDevet) { k.innerHTML = ''; return; }
     if (!g) {
       k.innerHTML = '<div class="devet"><div class="devet-ic"><p class="etiket" lang="en">HER Society</p>' +
         '<h3>Növbəti görüş tezliklə</h3><p class="qeyd-italik">Yeni görüşü ilk siz eşitmək üçün Instagram səhifəmizi izləyin.</p>' +
@@ -86,6 +121,7 @@
       '<div><span class="etiket">Saat</span><span>' + (g.time_tbd ? HS.SAAT_YOX : t.saat) + '</span></div>' +
       '<div><span class="etiket">Məkan</span><span>' + e(mekan(g)) + '</span></div>' +
       '</div>' +
+      (g.seats_full ? '' : haqqHtml(g === xususi ? g.qiymet : saytQiymet[g.id])) +
       '<div class="geri-sayim" id="geriSayim" aria-label="Görüşə qalan vaxt">' +
       '<div><strong data-g="gun">–</strong><small>gün</small></div><div><strong data-g="saat">–</strong><small>saat</small></div><div><strong data-g="deq">–</strong><small>dəq</small></div></div>' +
       (g.seats_full
@@ -95,7 +131,7 @@
           '<button class="duyme dolu" type="button" id="istirakAc" aria-expanded="false" aria-controls="istirakForm">İştirak etmək istəyirəm</button>' +
           window.HSistirak.html()) +
       '</div></div>';
-    window.HSistirak.bagla(g);
+    window.HSistirak.bagla(g, g === xususi ? g.link : null, g === xususi ? g.qiymet : saytQiymet[g.id]);
     clearInterval(geriSayimTaymer);
     if (g.time_tbd) { var gs = el('geriSayim'); if (gs) gs.remove(); return; }
     var hedef = new Date(g.starts_at).getTime();
@@ -173,7 +209,9 @@
   }
 
   function hamisi() {
-    novbetiKart(xususi || novbetiVePecmis().gelecek[0]);
+    // Qonaq formu doldurursa, kart yenidən çəkilmir (yazdıqları itməsin)
+    var f = el('istirakForm');
+    if (!(f && !f.hidden)) novbetiKart(xususi || (yalnizDevet ? null : novbetiVePecmis().gelecek[0]));
     sxemTedbir(xususi ? null : novbetiVePecmis().gelecek[0]);
     gorusSiyahi(); qalereyalar(); albomVeziyyeti(); reyVeziyyeti();
   }
@@ -191,6 +229,12 @@
       sekiller = (r[1].data || []);
       try { localStorage.setItem('hs-gorusler', JSON.stringify(gorusler)); } catch (e) {}
       hamisi();
+      // Növbəti görüşün qiyməti (admin "saytda göstər" seçibsə)
+      var nv = novbetiVePecmis().gelecek[0];
+      if (nv && !yalnizDevet) db.rpc('sayt_qiymet', { ev: nv.id }).then(function (q) {
+        if (q.error || !q.data) return;
+        saytQiymet[nv.id] = q.data; hamisi();
+      });
     }).catch(function () {
       var yaddas = null;
       try { yaddas = JSON.parse(localStorage.getItem('hs-gorusler')); } catch (e) {}
@@ -212,12 +256,13 @@
     setTimeout(function () { if (!yuklendi) { gorusler = EHTIYAT; hamisi(); } }, 1500);
   }
   yukle();
-  if (xususiId && db) {
-    db.rpc('xususi_gorus', { ev: xususiId }).then(function (r) {
-      if (r.error || !r.data) return;
+  if ((xususiKod || xususiId) && db) {
+    (xususiKod ? db.rpc('xususi_link', { kod: xususiKod }) : db.rpc('xususi_gorus', { ev: xususiId })).then(function (r) {
+      if (r.error) { el('novbetiKart').innerHTML = '<p class="bos-qeyd">Bağlantı alınmadı. İnterneti yoxlayıb səhifəni yeniləyin.</p>'; return; }
+      if (!r.data) { xususiYox = true; hamisi(); return; }
       xususi = r.data; xususi.canli = true;
       hamisi();
-      setTimeout(function () { var k = el('novbetiKart'); if (k && (location.hash || '#ana') === '#ana') k.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
+      if (!yalnizDevet) setTimeout(function () { var k = el('novbetiKart'); if (k && (location.hash || '#ana') === '#ana') k.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 300);
     });
   }
 

@@ -4,7 +4,7 @@
   var el = function (id) { return document.getElementById(id); };
   var ALBOM_LINK = 'https://hersociety.az/albom';
   var ZIP_HISSE = 60;
-  var EV_SAHELER = 'id,title,topic,guest_name,guest_title,starts_at,venue,venue_detail,card_note,map_url,album_open,feedback_open,published,door_active,time_tbd,price,capacity,seats_full,updated_at';
+  var EV_SAHELER = 'id,title,topic,guest_name,guest_title,starts_at,venue,venue_detail,card_note,map_url,album_open,feedback_open,published,door_active,time_tbd,price,capacity,seats_full,sayt_qayda,qiymet_goster,updated_at';
 
   var istifadeci = null, gorusler = [], sekiller = [], url = {}, secilen = new Set(), filtr = 'hamisi', redakte = null;
 
@@ -154,7 +154,7 @@
         '<h3>' + e(g.title) + (g.topic ? ' — <i>' + e(g.topic) + '</i>' : '') + '</h3>' +
         '<p>' + (g.guest_name ? 'Qonaq: ' + e(g.guest_name) + (g.guest_title ? ', ' + e(g.guest_title) : '') : 'Qonaq yazılmayıb') + '<br>' +
         e([g.venue, g.venue_detail].filter(Boolean).join(', ') || 'Məkan yazılmayıb') +
-        (g.price != null || g.capacity != null ? '<br>' + [g.price != null ? 'Qiymət: ' + (+g.price) + ' AZN' : '', g.capacity != null ? 'Yer sayı: ' + g.capacity : ''].filter(Boolean).join(' · ') : '') + '</p>' +
+        (g.price != null || g.capacity != null ? '<br>' + [g.price != null ? 'Standart qiymət: ' + (+g.price) + ' AZN' + (window.HSqiymet && g.sayt_qayda && (g.sayt_qayda.tek || g.sayt_qayda.qrup) ? ' (saytda: ' + window.HSqiymet.xulase(+g.price, g.sayt_qayda) + ')' : '') : '', g.capacity != null ? 'Yer sayı: ' + g.capacity : ''].filter(Boolean).join(' · ') : '') + '</p>' +
         '<div class="duymeler">' +
         '<button class="duyme kicik ' + (g.album_open ? '' : 'dolu') + '" type="button" data-albom="' + g.id + '">' + (g.album_open ? 'Albomu bağla' : 'Albomu aç') + '</button>' +
         '<button class="duyme kicik ' + (g.feedback_open ? '' : 'dolu') + '" type="button" data-rey="' + g.id + '">' + (g.feedback_open ? 'Rəyi bağla' : 'Rəyi aç') + '</button>' +
@@ -177,7 +177,7 @@
     if (b.hasAttribute('data-sekiller')) { el('aGorus').value = g.id; tab('albom'); }
     if (b.hasAttribute('data-video')) videoAc(g);
     if (b.hasAttribute('data-sil')) gorusSil(g);
-    if (b.hasAttribute('data-xususi')) xususiLink(g);
+    if (b.hasAttribute('data-xususi')) { if (window.HSxususiLinkler) window.HSxususiLinkler(g); else xususiLink(g); }
   });
 
   // Xüsusi link: görüş gizli olsa da, linki açan onu saytda görür və müraciət edə bilər
@@ -264,10 +264,26 @@
     el('fPrice').value = g && g.price != null ? +g.price : '';
     el('fCapacity').value = g && g.capacity != null ? g.capacity : '';
     el('fSeatsFull').checked = !!(g && g.seats_full);
+    // Saytda qiymət qaydası (endirim faizi)
+    el('fQiymetGoster').checked = !!(g && g.qiymet_goster);
+    if (window.HSqiymet) {
+      formQayda = window.HSqiymet.redaktor(el('fQayda'), { standart: function () { return reqemAl(el('fPrice').value); }, qayda: g ? g.sayt_qayda : null });
+      qaydaXulase();
+    }
     el('fXeta').hidden = true;
     el('gorusForm').hidden = false;
     el('gorusForm').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  var formQayda = null;
+  function reqemAl(v) { v = String(v || '').replace(',', '.').trim(); return v === '' ? null : parseFloat(v); }
+  function qaydaXulase() {
+    if (!formQayda) return;
+    el('fQaydaXulase').textContent = '· ' + window.HSqiymet.xulase(reqemAl(el('fPrice').value), formQayda.oxu()) + (el('fQiymetGoster').checked ? ' · saytda görünür' : '');
+  }
+  el('fPrice').addEventListener('input', function () { if (formQayda) formQayda.yenile(); qaydaXulase(); });
+  el('fQayda').addEventListener('input', qaydaXulase);
+  el('fQayda').addEventListener('change', qaydaXulase);
+  el('fQiymetGoster').addEventListener('change', qaydaXulase);
   // Google Maps linkindən ad və ünvanı doldur
   var mapSon = '';
   function mapOxu() {
@@ -392,14 +408,16 @@
       published: el('fPublished').checked,
       price: el('fPrice').value === '' ? null : Math.max(0, Math.round(parseFloat(el('fPrice').value.replace(',', '.')) * 100) / 100),
       capacity: el('fCapacity').value === '' ? null : Math.min(1000, Math.max(1, parseInt(el('fCapacity').value, 10))),
-      seats_full: el('fSeatsFull').checked
+      seats_full: el('fSeatsFull').checked,
+      qiymet_goster: el('fQiymetGoster').checked
     };
+    if (formQayda) melumat.sayt_qayda = formQayda.oxu();
     if (melumat.price !== null && isNaN(melumat.price)) { el('fXeta').hidden = false; el('fXeta').textContent = 'Qiyməti rəqəmlə yazın.'; return; }
     if (melumat.capacity !== null && isNaN(melumat.capacity)) { el('fXeta').hidden = false; el('fXeta').textContent = 'Yer sayını rəqəmlə yazın.'; return; }
     // Yalnız dəyişən sahələr yazılır; başqa admin eyni sahəni dəyişibsə, soruşulur (admin-canli.js)
     var sorgu = !redakte ? db.from('events').insert(melumat) : !window.hsHisseliYaz ? db.from('events').update(melumat).eq('id', redakte.id) : window.hsHisseliYaz({
       cedvel: 'events', id: redakte.id, evvel: redakte, yeni: melumat, ne: 'görüşü', secim: 'id',
-      adlar: { title: 'görüşün adı', topic: 'mövzu', guest_name: 'qonaq', guest_title: 'qonağın titulu', starts_at: 'tarix/saat', time_tbd: 'saat bəlli deyil', venue: 'məkan', venue_detail: 'məkanın alt sətri', card_note: 'kartdakı cümlə', map_url: 'xəritə linki', published: 'saytda göstər', price: 'qiymət', capacity: 'yer sayı', seats_full: 'yerlər dolub' }
+      adlar: { title: 'görüşün adı', topic: 'mövzu', guest_name: 'qonaq', guest_title: 'qonağın titulu', starts_at: 'tarix/saat', time_tbd: 'saat bəlli deyil', venue: 'məkan', venue_detail: 'məkanın alt sətri', card_note: 'kartdakı cümlə', map_url: 'xəritə linki', published: 'saytda göstər', price: 'standart qiymət', capacity: 'yer sayı', seats_full: 'yerlər dolub', sayt_qayda: 'saytdakı endirim', qiymet_goster: 'qiyməti saytda göstər' }
     });
     sorgu.then(function (r) {
       if (r.legv) { el('fXeta').hidden = false; el('fXeta').textContent = 'Saxlanmadı. Formanı bağlayıb yenidən açsanız, digər adminin versiyasını görəcəksiniz.'; return; }

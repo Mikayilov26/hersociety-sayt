@@ -14,7 +14,8 @@
     nomre: 'WhatsApp nömrəsini yoxlayın.',
     ad: 'Hər iştirakçının adını və soyadını yazın.',
     razilik: 'Davam etmək üçün razılıq qutusunu işarələyin.',
-    cox: 'Hazırda müraciət çoxdur. Bir neçə dəqiqə sonra yenidən cəhd edin.'
+    cox: 'Hazırda müraciət çoxdur. Bir neçə dəqiqə sonra yenidən cəhd edin.',
+    link: 'Bu dəvət linki artıq aktiv deyil.'
   };
 
   function html() {
@@ -22,6 +23,7 @@
       '<p class="zerif-el istirak-basliq">Yerinizi ayıraq</p>' +
       '<div class="sahe"><label for="isNefer">Neçə nəfərsiniz?</label><select id="isNefer">' +
         [1, 2, 3, 4, 5].map(function (n) { return '<option value="' + n + '">' + n + ' nəfər</option>'; }).join('') + '</select></div>' +
+      '<p class="istirak-cem" id="isCem" hidden></p>' +
       '<div id="isAdlar" class="istirak-adlar"></div>' +
       '<div class="sahe"><label for="isNomre">WhatsApp nömrəsi</label>' +
         '<div class="nomre-sira"><select id="isOlke" aria-label="Ölkə kodu">' +
@@ -47,6 +49,16 @@
       s += '<div class="sahe"><label for="isAd' + i + '">' + etiket + '</label><input id="isAd' + i + '" autocomplete="' + (i === 0 ? 'name' : 'off') + '" maxlength="80" value="' + (HS.esc ? HS.esc(evvel[i] || '') : '') + '"></div>';
     }
     kap.innerHTML = s;
+    cemGoster();
+  }
+  // Qiymət saytda göstərilirsə: seçilən nəfər sayına görə cəmi
+  var qiymet = null;
+  function cemGoster() {
+    var c = el('isCem'); if (!c) return;
+    if (!qiymet || !qiymet.cedvel) { c.hidden = true; return; }
+    var s = qiymet.cedvel[(+el('isNefer').value || 1) - 1], cem = s.reduce(function (a, b) { return a + b; }, 0);
+    c.innerHTML = 'İştirak haqqı: ' + (s.length > 1 ? s.join(' + ') + ' = ' : '') + '<b>' + cem + ' AZN</b>';
+    c.hidden = false;
   }
 
   function nomre() {
@@ -65,7 +77,8 @@
 
   function xeta(m) { var x = el('isXeta'); x.textContent = m; x.hidden = !m; if (m) x.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 
-  function bagla(g) {
+  function bagla(g, link, q) {
+    qiymet = q || null;
     var ac = el('istirakAc'); if (!ac) return;
     ac.addEventListener('click', function () {
       var f = el('istirakForm'), acilsin = f.hidden;
@@ -83,7 +96,7 @@
       if (!el('isRazi').checked) return xeta(MESAJ.razilik);
       if (!HS.db) return xeta('Bağlantı alınmadı. İnterneti yoxlayıb yenidən cəhd edin.');
       var d = el('isGonder'); d.disabled = true; d.textContent = 'Göndərilir…';
-      HS.db.rpc('muraciet_gonder', { ev: g.id, adlar: adlar, telefon: t, razi: true, tuzaq: el('isSayt').value }).then(function (r) {
+      HS.db.rpc('muraciet_gonder', { ev: g.id, adlar: adlar, telefon: t, razi: true, tuzaq: el('isSayt').value, link: link || null }).then(function (r) {
         d.disabled = false; d.textContent = 'Göndər';
         if (r.error) return xeta('Göndərilmədi. İnterneti yoxlayıb yenidən cəhd edin.');
         if (r.data === 'ok') {

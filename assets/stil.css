@@ -658,3 +658,44 @@ img,video,canvas,svg,input,select,textarea{max-width:100%}
 .sk-sual{border:1px solid var(--xett);background:#fbf5ec;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
 .sk-sual .sk-sual-izah{font-size:15px}
 .sk-sual .sk-sual-metn{font-style:italic}
+
+/* ---------- Xüsusi link: yalnız görüş kartı (4 dekabr) ---------- */
+.yalniz-devet .menyu-ac,.yalniz-devet .menyu,.yalniz-devet .alt-hisse nav{display:none!important}
+.yalniz-devet [data-view="ana"]>section:not(#novbetiBolme){display:none!important}
+.yalniz-devet [data-view]:not([data-view="ana"]){display:none!important}
+.yalniz-devet #novbetiBolme{min-height:70vh}
+
+/* ---------- İştirak haqqı (saytda göstəriləndə) ---------- */
+.haqq-qiymet s{opacity:.55;margin-right:8px;font-size:.9em}
+.haqq-qrup{font-style:italic;font-size:17px;line-height:1.45;margin-top:14px;max-width:440px}
+.istirak-cem{font-size:17px;text-align:center;padding:12px 14px;border:1px solid var(--xett)}
+.istirak-cem b{font-weight:600}
+.haqq{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:22px}
+.haqq-qiymet{font-size:21px;line-height:1.35}
+
+/* ---------- Admin: qiymət qaydası və xüsusi linklər (4 dekabr) ---------- */
+.qy-bolme{border:1px solid var(--xett);padding:12px 14px;display:flex;flex-direction:column;gap:12px}
+.qy-bolme>summary{cursor:pointer;font-size:17px;font-weight:600;list-style-position:outside}
+.qy-bolme>summary small{font-weight:400;font-style:italic;font-size:15px}
+.qy-bolme[open]>summary{margin-bottom:10px}
+.qy{display:flex;flex-direction:column;gap:10px}
+.qy-qrup{display:flex;flex-direction:column;gap:10px;padding-left:10px;border-left:2px solid var(--xett)}
+.qy-setir{display:grid;grid-template-columns:minmax(0,1fr) 92px 14px 104px;align-items:center;gap:8px}
+.qy-ad{font-size:16px}
+.qy-ox{text-align:center;opacity:.6}
+.qy-xana{display:flex;align-items:center;border:1px solid var(--xett);background:#fff}
+.qy-xana input{width:100%;min-width:0;border:0;background:transparent;padding:10px 6px 10px 10px;font:inherit;font-size:17px;font-variant-numeric:lining-nums tabular-nums;text-align:right}
+.qy-xana span{padding-right:8px;font-size:14px;opacity:.7}
+.qy-xana input:disabled{opacity:.5}
+.qy-cedvel{display:flex;flex-direction:column;gap:2px;margin-top:4px}
+.qy-c{display:flex;justify-content:space-between;gap:10px;font-size:16px;padding:6px 0;border-bottom:1px solid var(--xett);font-variant-numeric:lining-nums}
+.qy-c b{font-weight:600}
+.qy-qeyd{font-style:italic;font-size:15px}
+.xl-kart{border:1px solid var(--xett);padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.xl-kart.sonuk{opacity:.6}
+.xl-bas{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:18px}
+.xl-alt{font-size:15px;font-style:italic;font-variant-numeric:lining-nums}
+.xl-kart .duymeler{display:flex;flex-wrap:wrap;gap:8px}
+.mr-menbe{font-size:15px;font-style:italic;opacity:.85}
+.qy-xana input:focus{outline:none}
+.qy-xana:focus-within{outline:2px solid var(--bordo);outline-offset:-1px}
