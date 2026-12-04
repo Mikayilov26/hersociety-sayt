@@ -663,7 +663,33 @@ img,video,canvas,svg,input,select,textarea{max-width:100%}
 .yalniz-devet .menyu-ac,.yalniz-devet .menyu,.yalniz-devet .alt-hisse nav{display:none!important}
 .yalniz-devet [data-view="ana"]>section:not(#novbetiBolme){display:none!important}
 .yalniz-devet [data-view]:not([data-view="ana"]){display:none!important}
-.yalniz-devet #novbetiBolme{min-height:70vh}
+/* Xüsusi link səhifəsi: kart ekranın yuxarısından başlayır, telefonda geniş və iri yazı ilə */
+.yalniz-devet #novbetiBolme{padding:22px 0 48px}
+.yalniz-devet #novbetiBolme .bolme-basliq{display:none}
+.yalniz-devet #novbetiBolme .devet-ic{gap:16px}
+.yalniz-devet #novbetiBolme .devet .etiket{font-size:14px;letter-spacing:.26em}
+.yalniz-devet #novbetiBolme .xususi-qeyd b{font-size:14px}
+.yalniz-devet #novbetiBolme .xususi-qeyd span{font-size:18px}
+.yalniz-devet #novbetiBolme .melumat span:last-child{font-size:23px}
+.yalniz-devet #novbetiBolme .qeyd-italik{font-size:21px}
+.yalniz-devet #novbetiBolme .haqq-qiymet{font-size:25px}
+.yalniz-devet #novbetiBolme .haqq-qrup{font-size:18px}
+.yalniz-devet #novbetiBolme .geri-sayim{width:100%;max-width:360px}
+.yalniz-devet #novbetiBolme .geri-sayim div{flex:1}
+.yalniz-devet #novbetiBolme .geri-sayim strong{font-size:34px}
+.yalniz-devet #novbetiBolme .sahe label{font-size:14px;letter-spacing:.16em}
+.yalniz-devet #novbetiBolme .sahe input,.yalniz-devet #novbetiBolme .sahe select{font-size:20px;min-height:54px}
+.yalniz-devet #novbetiBolme .yoxla.razilik{font-size:18px}
+.yalniz-devet #novbetiBolme .istirak-ipucu,.yalniz-devet #novbetiBolme .istirak-cem{font-size:18px}
+@media (max-width:600px){
+  .yalniz-devet #novbetiBolme{padding:14px 0 36px}
+  .yalniz-devet #novbetiBolme .wrap{padding:0 10px}
+  .yalniz-devet #novbetiBolme .devet{padding:5px}
+  .yalniz-devet #novbetiBolme .devet-ic{padding:34px 16px 30px}
+  .yalniz-devet #novbetiBolme .devet h3{font-size:48px}
+  .yalniz-devet #novbetiBolme .devet .movzu{font-size:26px}
+  .yalniz-devet #novbetiBolme .qonaq-ad{font-size:34px}
+}
 
 /* ---------- İştirak haqqı (saytda göstəriləndə) ---------- */
 .haqq-qiymet s{opacity:.55;margin-right:8px;font-size:.9em}
@@ -699,3 +725,4 @@ img,video,canvas,svg,input,select,textarea{max-width:100%}
 .mr-menbe{font-size:15px;font-style:italic;opacity:.85}
 .qy-xana input:focus{outline:none}
 .qy-xana:focus-within{outline:2px solid var(--bordo);outline-offset:-1px}
+.yalniz-devet #istirakAc{width:100%;min-height:58px;font-size:16px;letter-spacing:.16em}

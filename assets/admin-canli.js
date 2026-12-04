@@ -10,6 +10,18 @@
   // Bu pəncərənin kodu: öz dəyişikliyimiz bizə "başqa admin" kimi qayıtmasın
   var TAB = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
   try { db.rest.headers = Object.assign({}, db.rest.headers, { 'x-hs-tab': TAB }); } catch (x) {}
+  // Ehtiyat: öz yazdığımızın vaxtı (siqnalda pəncərə kodu itsə belə, öz dəyişikliyimiz "başqa admin" sayılmasın)
+  var sonYazi = 0;
+  try {
+    var esasFetch = db.rest.fetch;
+    if (esasFetch) db.rest.fetch = function (u, o) {
+      var m = ((o && o.method) || 'GET').toUpperCase();
+      if (m !== 'GET' && m !== 'HEAD') sonYazi = Date.now();
+      var p = esasFetch(u, o);
+      if (m !== 'GET' && m !== 'HEAD' && p && p.then) p.then(function () { sonYazi = Date.now(); }, function () {});
+      return p;
+    };
+  } catch (x) {}
 
   var HAMISI = ['events', 'tickets', 'photos', 'feedback', 'muracietler', 'budce_mekanlar', 'budce_menyular', 'budce_hesablar', 'sirket_maddeler', 'sirket_qeydler', 'admins'];
   var kanal = null, qosulub = false, basladi = false, gozleyen = {}, basqa = false, taymer = null, gizlenib = 0;
@@ -78,7 +90,7 @@
       kanal.on('broadcast', { event: 'deyisdi' }, function (m) {
         var p = (m && m.payload) || {};
         // Öz dəyişikliyimiz: yalnız görüş və şirkət siyahısının "son dəyişiklik vaxtı" təzələnsin (sonrakı düzəlişdə yalandan "bu arada dəyişib" çıxmasın)
-        if (p.t && p.t === TAB) { if (p.c === 'events' || p.c === 'sirket_maddeler') qeydEt([p.c], true); return; }
+        if ((p.t && p.t === TAB) || Date.now() - sonYazi < 3000) { if (p.c === 'events' || p.c === 'sirket_maddeler') qeydEt([p.c], true); return; }
         if (p.c === 'muracietler' && window.mrPencereYoxla) window.mrPencereYoxla();   // açıq müraciət pəncərəsi dərhal yoxlanır
         if (p.c) qeydEt([p.c]);
       });
@@ -87,7 +99,7 @@
         if (bu !== kanal) return;
         if (st === 'SUBSCRIBED') {
           var evvel = qosulub; qosulub = true;
-          if (!evvel && basladi) qeydEt(HAMISI);  // bağlantı kəsilib qayıtdısa, arada buraxılanları götür
+          if (!evvel && basladi) qeydEt(HAMISI, true);  // bağlantı kəsilib qayıtdısa, arada buraxılanları sakitcə götür (yazı çıxmır)
           basladi = true;
         } else if (st === 'CHANNEL_ERROR' || st === 'TIMED_OUT' || st === 'CLOSED') {
           qosulub = false;
@@ -110,12 +122,12 @@
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) { gizlenib = Date.now(); return; }
     if (el('app').hidden) return;
-    if (gizlenib && Date.now() - gizlenib > 15000) qeydEt(HAMISI);
+    if (gizlenib && Date.now() - gizlenib > 15000) qeydEt(HAMISI, true);
     if (window.mrPencereYoxla) window.mrPencereYoxla();   // açıq müraciət pəncərəsi
     if (!qosulub) qosul();
   });
   // Ehtiyat: canlı bağlantı yoxdursa, hər 60 saniyədən bir yoxla
-  setInterval(function () { if (!qosulub && !document.hidden && !el('app').hidden) qeydEt(HAMISI); }, 60000);
+  setInterval(function () { if (!qosulub && !document.hidden && !el('app').hidden) qeydEt(HAMISI, true); }, 60000);
 
   /* ---------- Yalnız dəyişən sahələri saxlamaq (3 dekabr 2026) ----------
      o = { cedvel, id, evvel: formanı açanda olan sətir, yeni: formadakı dəyərlər, ne: 'görüşü', adlar: {sahə: 'Ad'},
