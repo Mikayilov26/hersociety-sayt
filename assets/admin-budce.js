@@ -47,6 +47,7 @@
   function bosData() {
     return { nov: 'plan', rejim: 'deqiq', haqq: 0, servis_faiz: 0, min_mebleg: 0, menyular: [], qrup: { tam: 0, menyu: 0, menyu_id: '', endirim: 0, endirim_mebleg: 0, endirim_faiz: 0, pulsuz: 0 },
       plan: { menyu_id: '', adam_min: 0, adam_max: 0, men_min: 0, men_max: 0, end_min: 0, end_max: 0, end_mebleg: 0, end_faiz: 0, pulsuz: 0, ehtiyat: 10, haqq_oz: 0 },
+      mr: { menyu: 'tek', menyu_id: '', pulsuz: 0, gorunus: 'hamisi' },
       xercler: [], sponsor: 0, qeyd: '' };
   }
   // Köhnə hesablamalarda olmayan sahələri doldurur (heç nəyi silmir)
@@ -56,9 +57,10 @@
     var q0 = (d.qrup || {}), p0 = (d.plan || {});
     d.qrup = Object.assign(bosData().qrup, q0);
     d.plan = Object.assign(bosData().plan, p0);
+    d.mr = Object.assign(bosData().mr, d.mr || {});
     if (q0.endirim_faiz == null && eded(q0.endirim_mebleg) > 0 && eded(d.haqq) > 0)
       d.qrup.endirim_faiz = Math.max(0, Math.round((1 - eded(q0.endirim_mebleg) / eded(d.haqq)) * 10000) / 100);
-    if (d.rejim !== 'plan') d.rejim = 'deqiq';
+    if (d.rejim !== 'plan' && d.rejim !== 'mr') d.rejim = 'deqiq';
     return d;
   }
 
@@ -124,12 +126,89 @@
     r.adamBasi = r.adam ? r.xerc / r.adam : 0;
     return r;
   }
+  /* ---------- Müraciətlərdən (avtomatik) — 4 dekabr 2026 ----------
+     Görüşün müraciətləri bazadan oxunur (yalnız oxunur, heç nə yazılmır). Ləğv və silinmiş müraciətlər hesaba düşmür.
+     İki görünüş: "hamisi" — ödəyənlər + ödəniş gözləyənlər + yeni; "odeyen" — yalnız ödəyənlər. */
+  var mrKes = {}, mrGedir = {};
+  var MR_AD = { odenildi: 'Ödənilib', tesdiq: 'Ödəniş gözləyir', yeni: 'Yeni — təsdiqlənməyib' };
+  function mrYukle(id) {
+    if (!id) return Promise.resolve(null);
+    if (mrGedir[id]) return mrGedir[id];
+    mrGedir[id] = Promise.all([
+      db.from('muracietler').select('id,status,adlar,cem,qiymet,nefer_qiymetler,link_id,silinib_at').eq('event_id', id),
+      db.from('tickets').select('muraciet_id,revoked').eq('event_id', id).not('muraciet_id', 'is', null),
+      db.from('xususi_linkler').select('id,ad').eq('event_id', id)
+    ]).then(function (r) {
+      delete mrGedir[id];
+      for (var i = 0; i < r.length; i++) if (r[i].error) throw r[i].error;
+      var kart = {}, link = {};
+      (r[1].data || []).forEach(function (t) { var k = kart[t.muraciet_id] = kart[t.muraciet_id] || { hamisi: 0, aktiv: 0 }; k.hamisi++; if (!t.revoked) k.aktiv++; });
+      (r[2].data || []).forEach(function (l) { link[l.id] = l.ad; });
+      mrKes[id] = { list: (r[0].data || []).filter(function (m) { return !m.silinib_at && m.status !== 'legv'; }), kart: kart, link: link, vaxt: new Date() };
+      return mrKes[id];
+    }, function (x) { delete mrGedir[id]; throw x; });
+    return mrGedir[id];
+  }
+  // Müraciətlərin xülasəsi: status üzrə müraciət, nəfər, məbləğ; qiymət və mənbə bölgüsü
+  function mrStat(id) {
+    var K = mrKes[id]; if (!K) return null;
+    var g = gorus(id), st = g && g.price != null ? eded(g.price) : 0;
+    var S = { yox: false, gr: {}, qiy: { hamisi: {}, odeyen: {} }, menbe: { hamisi: {}, odeyen: {} } };
+    ['odenildi', 'tesdiq', 'yeni'].forEach(function (k) { S.gr[k] = { m: 0, n: 0, pul: 0 }; });
+    K.list.forEach(function (m) {
+      var n = m.adlar.length;
+      var l = m.nefer_qiymetler && m.nefer_qiymetler.length ? m.nefer_qiymetler.map(eded) : m.adlar.map(function () { return m.qiymet != null ? eded(m.qiymet) : st; });
+      // Ödəyənlərdə ləğv olunmuş kart yer tutmur və hesaba düşmür
+      if (m.status === 'odenildi' && K.kart[m.id]) l = l.slice(0, K.kart[m.id].aktiv);
+      var G = S.gr[m.status]; if (!G) return;
+      G.m++; G.n += l.length; G.pul += l.reduce(function (a, b) { return a + b; }, 0);
+      var mn = m.link_id ? (K.link[m.link_id] || 'Xüsusi link') : 'Sayt';
+      ['hamisi', 'odeyen'].forEach(function (v) {
+        if (v === 'odeyen' && m.status !== 'odenildi') return;
+        l.forEach(function (q) { S.qiy[v][q] = (S.qiy[v][q] || 0) + 1; });
+        S.menbe[v][mn] = (S.menbe[v][mn] || 0) + l.length;
+      });
+    });
+    return S;
+  }
+  function mrHesabla(d, id, v) {
+    var S = mrStat(id), r = { yox: !S };
+    S = S || { gr: { odenildi: { m: 0, n: 0, pul: 0 }, tesdiq: { m: 0, n: 0, pul: 0 }, yeni: { m: 0, n: 0, pul: 0 } } };
+    var gr = v === 'odeyen' ? ['odenildi'] : ['odenildi', 'tesdiq', 'yeni'];
+    r.gr = gr.map(function (k) { return { k: k, ad: MR_AD[k], n: S.gr[k].n, m: S.gr[k].m, pul: S.gr[k].pul }; });
+    r.odeyen = gr.reduce(function (a, k) { return a + S.gr[k].n; }, 0);
+    r.pulsuz = tam(d.mr.pulsuz);
+    r.adam = r.odeyen + r.pulsuz;
+    if (d.mr.menyu === 'qarisiq') {
+      r.menyuSay = 0; r.yemek = 0;
+      (d.menyular || []).forEach(function (m) { r.menyuSay += tam(m.say); r.yemek += tam(m.say) * eded(m.qiymet); });
+    } else {
+      var mq = (d.menyular || []).filter(function (m) { return m.id === d.mr.menyu_id; })[0];
+      r.menyu = mq || null; r.menyuSay = r.adam; r.yemek = mq ? r.adam * eded(mq.qiymet) : 0;
+    }
+    r.servis = r.yemek * eded(d.servis_faiz) / 100;
+    r.minFerq = Math.max(0, eded(d.min_mebleg) - (r.yemek + r.servis));
+    r.diger = 0;
+    (d.xercler || []).forEach(function (x) { r.diger += x.adambasi ? eded(x.mebleg) * r.adam : eded(x.mebleg); });
+    r.xerc = r.yemek + r.servis + r.minFerq + r.diger;
+    r.gelirMr = r.gr.reduce(function (a, x) { return a + x.pul; }, 0);
+    r.sponsor = eded(d.sponsor);
+    r.gelir = r.gelirMr + r.sponsor;
+    r.qalan = r.gelir - r.xerc;
+    r.S = S;
+    return r;
+  }
+
   // Siyahı və müqayisə üçün qısa xülasə (hər iki rejim)
   function xulase(h) {
     var d = tamamla(JSON.parse(JSON.stringify(h.data || {})));
     if (d.rejim === 'plan') {
       var R = planHesabla(d), n = R.hazir ? (R.oz || (R.tovsiye != null ? R.netice(R.tovsiye) : null)) : null;
       return { plan: true, R: R, adam: R.hazir ? araliq(R.A) : '—', haqq: n ? n.H : null, oz: !!R.oz, n: n };
+    }
+    if (d.rejim === 'mr') {
+      var rm = mrHesabla(d, h.event_id, 'hamisi');
+      return { plan: false, mr: true, r: rm, d: d, adam: rm.yox ? '…' : rm.adam, haqq: null };
     }
     var r = hesabla(d);
     return { plan: false, r: r, d: d, adam: r.adam, haqq: eded(d.haqq) };
@@ -151,10 +230,18 @@
       db.from('budce_mekanlar').select('*').order('ad'),
       db.from('budce_menyular').select('*').order('ad'),
       db.from('budce_hesablar').select('*').order('updated_at', { ascending: false }),
-      db.from('events').select('id,title,guest_name,starts_at,venue').is('deleted_at', null).order('starts_at', { ascending: false })
+      db.from('events').select('id,title,guest_name,starts_at,venue,price').is('deleted_at', null).order('starts_at', { ascending: false })
     ]).then(function (r) {
       for (var i = 0; i < r.length; i++) if (r[i].error) throw r[i].error;
       mekanlar = r[0].data || []; menyular = r[1].data || []; hesablar = r[2].data || []; gorusler = r[3].data || [];
+      // Müraciətlərdən hesablanan hesablamalar üçün təzə rəqəmlər
+      mrKes = {};
+      var idler = {};
+      hesablar.forEach(function (h) { if (h.data && h.data.rejim === 'mr' && h.event_id) idler[h.event_id] = 1; });
+      if (cari && cari.data.rejim === 'mr' && cari.event_id) idler[cari.event_id] = 1;
+      Object.keys(idler).forEach(function (id) {
+        mrYukle(id).then(function () { if (cari) { if (cari.data.rejim === 'mr' && cari.event_id === id) yenile(); } else if (gorunus === 'hesablar') hesabSiyahi(); }).catch(function () {});
+      });
       ciz();
     }).catch(function (x) { el('bdSiyahi').innerHTML = '<p class="bos-qeyd">Yükləmək alınmadı. Səhifəni yeniləyin.</p>'; xeta(x); });
   };
@@ -185,13 +272,13 @@
     k.innerHTML = list.map(function (h) {
       var x = xulase(h), m = mekan(h.mekan_id), g = gorus(h.event_id);
       var alt = [m ? m.ad : 'məkan seçilməyib', g ? gorusAdi(g) : 'görüş hələ yoxdur', x.adam + ' nəfər'].join(' · ');
-      var say = x.plan
+      var say = x.mr && x.r.yox ? '<span class="say"><small>yüklənir…</small></span>' : x.plan
         ? (x.haqq != null ? '<span class="say">' + reqem(x.haqq) + '<small>' + (x.oz ? 'AZN · seçilən haqq' : 'AZN · tövsiyə') + '</small></span>' : '<span class="say"><small>tamamlanmayıb</small></span>')
         : '<span class="say ' + (x.r.qalan < 0 ? 'menfi' : '') + '">' + (x.r.qalan >= 0 ? '+' : '') + reqem(x.r.qalan) + '<small>AZN qalır</small></span>';
       return '<div class="bd-setir' + (h.arxiv ? ' arxiv' : '') + '">' +
         '<label class="bd-sec" title="Müqayisə üçün seç"><input type="checkbox" data-muq="' + h.id + '"' + (muqayise.has(h.id) ? ' checked' : '') + '><span class="gizli-metn">Müqayisə</span></label>' +
         '<button type="button" class="bd-ac" data-ac="' + h.id + '"><span class="sol"><b>' + e(h.ad) + '</b><span>' + e(alt) + '</span>' +
-        '<span class="nisanlar">' + (x.plan ? '<i>Planlama</i>' : '<i>Dəqiq hesab</i>') + (h.arxiv ? '<i>Arxiv</i>' : '') + '</span></span>' +
+        '<span class="nisanlar">' + (x.plan ? '<i>Planlama</i>' : x.mr ? '<i>Müraciətlərdən</i>' : '<i>Dəqiq hesab</i>') + (h.arxiv ? '<i>Arxiv</i>' : '') + '</span></span>' +
         say + '</button></div>';
     }).join('');
     k.querySelectorAll('[data-ac]').forEach(function (b) { b.addEventListener('click', function () { ac(b.getAttribute('data-ac')); }); });
@@ -214,9 +301,9 @@
     var setir = function (ad, f, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + ad + '</th>' + xx.map(function (x) { return '<td>' + f(x) + '</td>'; }).join('') + '</tr>'; };
     var qalanHtml = function (n) { return '<b class="' + (n < 0 ? 'menfi' : '') + '">' + pul(n) + '</b>'; };
     k.innerHTML = '<h2>Müqayisə</h2><div class="bd-cedvel-qutu"><table class="bd-cedvel"><thead><tr><th></th>' + sec.map(function (h) { return '<th>' + e(h.ad) + '</th>'; }).join('') + '</tr></thead><tbody>' +
-      setir('Növ', function (x) { return x.plan ? 'Planlama' : 'Dəqiq hesab'; }) +
+      setir('Növ', function (x) { return x.plan ? 'Planlama' : x.mr ? 'Müraciətlərdən' : 'Dəqiq hesab'; }) +
       setir('İştirakçı', function (x) { return x.adam; }) +
-      setir('İştirak haqqı', function (x) { return x.haqq == null ? '—' : pul(x.haqq) + (x.plan ? '<br><small>' + (x.oz ? 'seçilən' : 'tövsiyə') + '</small>' : ''); }) +
+      setir('İştirak haqqı', function (x) { return x.mr ? 'müraciətlərə görə' : x.haqq == null ? '—' : pul(x.haqq) + (x.plan ? '<br><small>' + (x.oz ? 'seçilən' : 'tövsiyə') + '</small>' : ''); }) +
       setir('Ümumi xərc', function (x) { return x.plan ? (x.n ? pul(x.n.pisS.xerc) + ' / ' + pul(x.n.yaxS.xerc) : '—') : pul(x.r.xerc); }) +
       setir('Ümumi gəlir', function (x) { return x.plan ? (x.n ? pul(x.n.pisS.gelir) + ' / ' + pul(x.n.yaxS.gelir) : '—') : pul(x.r.gelir); }) +
       setir('Qalan', function (x) { return x.plan ? (x.n ? qalanHtml(x.n.pis) + ' / ' + qalanHtml(x.n.yax) : '—') : qalanHtml(x.r.qalan); }, 'vurgu') +
@@ -254,6 +341,14 @@
       return '<option value="' + m.id + '"' + (m.id === d.plan.menyu_id ? ' selected' : '') + '>' + e(m.ad) + ' — ' + pul(eded(m.qiymet)) + '</option>';
     }).join('');
   }
+  function mrMenyuCiz() {
+    var d = cari.data, s = el('bdMrMenyu'); if (!s) return;
+    if (!d.menyular.length) { s.innerHTML = '<option value="">' + (cari.mekan_id ? 'Bu məkanda menyu yoxdur' : 'Əvvəlcə məkanı seçin') + '</option>'; d.mr.menyu_id = ''; return; }
+    if (!d.menyular.some(function (m) { return m.id === d.mr.menyu_id; })) d.mr.menyu_id = '';
+    s.innerHTML = '<option value="">— seçin —</option>' + d.menyular.map(function (m) {
+      return '<option value="' + m.id + '"' + (m.id === d.mr.menyu_id ? ' selected' : '') + '>' + e(m.ad) + ' — ' + pul(eded(m.qiymet)) + '</option>';
+    }).join('');
+  }
   function redakteCiz() {
     var d = cari.data, k = el('bdForm');
     var mOps = mekanlar.filter(function (m) { return !m.arxiv || m.id === cari.mekan_id; })
@@ -264,7 +359,7 @@
         '<div class="sahe"><label for="bdAd">Hesablamanın adı</label><input id="bdAd" maxlength="120" placeholder="məs. Dekabr görüşü — 35 nəfər" value="' + e(cari.ad) + '"></div>' +
         '<div class="sahe"><label for="bdMekan">Məkan</label><select id="bdMekan"><option value="">— seçin —</option>' + mOps + '</select></div>' +
         '<div class="sahe"><label for="bdGorus">Görüş (istəyə bağlı)</label><select id="bdGorus"><option value="">Görüş hələ təsdiqlənməyib</option>' + gOps + '</select></div>' +
-        '<div class="filtrler" role="group" aria-label="Hesablama növü"><button type="button" data-rejim="deqiq" aria-pressed="' + (d.rejim !== 'plan') + '">Dəqiq hesab</button><button type="button" data-rejim="plan" aria-pressed="' + (d.rejim === 'plan') + '">Planlama</button></div>' +
+        '<div class="filtrler" role="group" aria-label="Hesablama növü"><button type="button" data-rejim="deqiq" aria-pressed="' + (d.rejim === 'deqiq') + '">Dəqiq hesab</button><button type="button" data-rejim="plan" aria-pressed="' + (d.rejim === 'plan') + '">Planlama</button><button type="button" data-rejim="mr" aria-pressed="' + (d.rejim === 'mr') + '">Müraciətlərdən</button></div>' +
         '<p class="bd-ipucu" id="bdRejimIpucu"></p>' +
         '<p id="bdGelen" class="bd-ipucu" hidden></p>' +
       '</div>' +
@@ -278,6 +373,16 @@
         '<div class="bd-qrup" id="bdPEndMebQutu"><label for="bdPEndMeb">Endirim <small>(iştirak haqqından neçə faiz az)</small></label><input id="bdPEndMeb" inputmode="decimal" value="' + giris(d.plan.end_faiz || '') + '" placeholder="məs. 50"><span>%</span></div>' +
         '<div class="bd-qrup"><label for="bdPPul">Ödənişsiz <small>(aparıcılar, qonaq, fotoqraf…)</small></label><input id="bdPPul" inputmode="numeric" value="' + giris(d.plan.pulsuz || '') + '" placeholder="0"><span>nəfər</span></div>' +
         '<div class="bd-qrup"><label for="bdPEht">Ehtiyat <small>(gözlənilməz xərclər üçün, xərcin faizi)</small></label><input id="bdPEht" inputmode="decimal" value="' + giris(d.plan.ehtiyat) + '" placeholder="0"><span>%</span></div>' +
+      '</div>' +
+      // ---- Müraciətlərdən (avtomatik) ----
+      '<div class="panel" id="bdPMr"><h2>Müraciətlərdən</h2>' +
+        '<div id="bdMrQeyd"></div>' +
+        '<div class="filtrler" role="group" aria-label="Kimlər hesaba düşsün"><button type="button" data-mrg="hamisi" aria-pressed="' + (d.mr.gorunus !== 'odeyen') + '">Hamısı (müraciətlərlə)</button><button type="button" data-mrg="odeyen" aria-pressed="' + (d.mr.gorunus === 'odeyen') + '">Yalnız ödəyənlər</button></div>' +
+        '<div id="bdMrBolgu"></div>' +
+        '<p class="etiket" style="margin-top:6px">Menyu</p>' +
+        '<div class="filtrler" role="group" aria-label="Menyu"><button type="button" data-mrm="tek" aria-pressed="' + (d.mr.menyu !== 'qarisiq') + '">Bir menyu — hamıya</button><button type="button" data-mrm="qarisiq" aria-pressed="' + (d.mr.menyu === 'qarisiq') + '">Qarışıq — əl ilə</button></div>' +
+        '<div class="sahe" id="bdMrMenyuQutu"><label for="bdMrMenyu">Hamıya düşən menyu</label><select id="bdMrMenyu"></select></div>' +
+        '<div class="bd-qrup"><label for="bdMrPul">Ödənişsiz <small>(aparıcılar, qonaq, fotoqraf…)</small></label><input id="bdMrPul" inputmode="numeric" value="' + giris(d.mr.pulsuz) + '" placeholder="0"><span>nəfər</span></div>' +
       '</div>' +
       // ---- Dəqiq hesab ----
       '<div class="panel" id="bdPMenyular"><h2>Menyular</h2><p class="bd-ipucu">Hər menyudan neçə nəfər yeyəcək? Lazım olmayanı 0 saxlayın.</p><div id="bdMenyuSay"></div></div>' +
@@ -313,7 +418,7 @@
       '</div>' +
       (cari.id ? '<p class="bd-ipucu">Son dəyişiklik: ' + (function (t) { return t.gun + ' ' + t.ay + ', ' + t.saat; })(HS.hisseler(cari.updated_at)) + (cari.updated_by ? ' · ' + e(cari.updated_by) : '') + '. Hər “Saxla” əvvəlki vəziyyəti tarixçədə saxlayır.</p>' : '');
 
-    menyuSayCiz(); xercCiz(); qMenyuSecCiz(); planMenyuCiz(); yenile();
+    menyuSayCiz(); xercCiz(); qMenyuSecCiz(); planMenyuCiz(); mrMenyuCiz(); yenile();
 
     ['adam', 'men', 'end'].forEach(function (n) {
       ['min', 'max'].forEach(function (s) {
@@ -325,6 +430,22 @@
     el('bdPEht').addEventListener('input', function () { d.plan.ehtiyat = Math.min(100, eded(this.value)); deyis(); });
     el('bdPOz').addEventListener('input', function () { d.plan.haqq_oz = eded(this.value); deyis(); });
     el('bdPMenyu').addEventListener('change', function () { d.plan.menyu_id = this.value; deyis(); });
+    el('bdMrMenyu').addEventListener('change', function () { d.mr.menyu_id = this.value; deyis(); });
+    el('bdMrPul').addEventListener('input', function () { d.mr.pulsuz = tam(this.value); deyis(); });
+    k.querySelectorAll('[data-mrg]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        d.mr.gorunus = b.getAttribute('data-mrg');
+        k.querySelectorAll('[data-mrg]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        deyis();
+      });
+    });
+    k.querySelectorAll('[data-mrm]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        d.mr.menyu = b.getAttribute('data-mrm');
+        k.querySelectorAll('[data-mrm]').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        deyis();
+      });
+    });
     k.querySelectorAll('[data-rejim]').forEach(function (b) {
       b.addEventListener('click', function () {
         d.rejim = b.getAttribute('data-rejim');
@@ -346,7 +467,7 @@
     bag('bdSponsor', function (v) { d.sponsor = eded(v); });
     bag('bdQeyd', function (v) { d.qeyd = v; });
     el('bdQMenyuSec').addEventListener('change', function () { d.qrup.menyu_id = this.value; d.qrup.menyu_el = true; deyis(); });
-    el('bdGorus').addEventListener('change', function () { cari.event_id = this.value || null; deyis(); });
+    el('bdGorus').addEventListener('change', function () { cari.event_id = this.value || null; if (cari.event_id && !mrKes[cari.event_id]) mrYukle(cari.event_id).then(function () { if (cari) yenile(); }).catch(xeta); deyis(); });
     el('bdMekan').addEventListener('change', function () { mekanSec(this.value || null); });
     el('bdXercElave').addEventListener('click', function () { d.xercler.push({ ad: '', mebleg: 0, adambasi: false }); xercCiz(); deyis(); var s = el('bdXercler').querySelectorAll('input[data-x="ad"]'); if (s.length) s[s.length - 1].focus(); });
     el('bdSaxla').addEventListener('click', saxla);
@@ -365,7 +486,7 @@
       d.menyular = mekanMenyulari(id).map(function (x) { return { id: x.id, ad: x.ad, qiymet: eded(x.qiymet), say: 0 }; });
       d.qrup.menyu_id = ''; d.qrup.menyu_el = false;
       if (m) { d.servis_faiz = eded(m.servis_faiz); d.min_mebleg = eded(m.min_mebleg); el('bdServis').value = giris(d.servis_faiz); el('bdMin').value = giris(d.min_mebleg); }
-      menyuSayCiz(); qMenyuSecCiz(); planMenyuCiz(); deyis();
+      menyuSayCiz(); qMenyuSecCiz(); planMenyuCiz(); mrMenyuCiz(); deyis();
     };
     var sayVar = d.menyular.some(function (m) { return tam(m.say); });
     if (evvel && sayVar) {
@@ -445,13 +566,16 @@
   function deyis() { deyisib = true; yenile(); }
 
   function yenile() {
-    var plan = cari.data.rejim === 'plan';
+    var plan = cari.data.rejim === 'plan', mr = cari.data.rejim === 'mr';
     el('bdPPlan').hidden = !plan; el('bdOzQutu').hidden = !plan; el('bdHallar').hidden = !plan;
-    el('bdPMenyular').hidden = plan; el('bdPKim').hidden = plan;
+    el('bdPMr').hidden = !mr;
+    el('bdPMenyular').hidden = plan || (mr && cari.data.mr.menyu !== 'qarisiq'); el('bdPKim').hidden = plan || mr;
     el('bdRejimIpucu').textContent = plan
       ? 'Rəqəmlər hələ dəqiq deyil: aralıqla yazın, sistem iştirak haqqını özü təklif edir.'
+      : mr ? 'Rəqəmlər görüşün müraciətlərindən özü gəlir: kim neçə nəfərdir, nə qədər ödəyib və ya ödəyəcək.'
       : 'Rəqəmlər bəllidir: kim neçə nəfərdir yazın, nəticədə nə qaldığı çıxır.';
     if (plan) return yenilePlan();
+    if (mr) return yenileMr();
     var d = cari.data, r = hesabla(d), q = d.qrup;
     if (el('bdMenyuCem')) el('bdMenyuCem').textContent = r.menyuSay + ' nəfər';
     el('bdQMenyuSecQutu').hidden = !tam(q.menyu);
@@ -489,6 +613,53 @@
     el('bdCubuqAlt').textContent = r.adam + ' nəfər · xərc ' + pul(r.xerc) + ' · gəlir ' + pul(r.gelir);
     vez();
   }
+  function yenileMr() {
+    var d = cari.data, id = cari.event_id, v = d.mr.gorunus === 'odeyen' ? 'odeyen' : 'hamisi';
+    el('bdMrMenyuQutu').hidden = d.mr.menyu === 'qarisiq';
+    var q = el('bdMrQeyd'), bol = el('bdMrBolgu'), net = el('bdNetice');
+    var cub = function (a, b, menfi) { el('bdCubuqQalan').textContent = a; el('bdCubuqQalan').className = menfi ? 'menfi' : ''; el('bdCubuqAlt').textContent = b; vez(); };
+    if (!id) { q.innerHTML = '<p class="xeberdarliq">Yuxarıda görüşü seçin — müraciətlər həmin görüşdən gəlir.</p>'; bol.innerHTML = ''; net.innerHTML = ''; return cub('Görüşü seçin', 'Müraciətlərdən'); }
+    if (!mrKes[id]) {
+      q.innerHTML = '<p class="bd-ipucu">Müraciətlər yüklənir…</p>'; bol.innerHTML = ''; net.innerHTML = '';
+      mrYukle(id).then(function () { if (cari && cari.event_id === id) yenile(); }).catch(function (x) { q.innerHTML = '<p class="xeberdarliq">Müraciətlər yüklənmədi. İnterneti yoxlayın.</p>'; console.error(x); });
+      return cub('Yüklənir…', 'Müraciətlərdən');
+    }
+    var S = mrStat(id), G = S.gr, K = mrKes[id];
+    var mSay = G.odenildi.m + G.tesdiq.m + G.yeni.m, nSay = G.odenildi.n + G.tesdiq.n + G.yeni.n;
+    q.innerHTML = '<div class="bd-mr-qeyd"><b>' + mSay + ' müraciət · ' + nSay + ' nəfər</b>' +
+      '<span>' + G.odenildi.n + ' nəfər ödəyib · ' + G.tesdiq.n + ' nəfər ödəniş gözləyir · ' + G.yeni.n + ' nəfər yeni (təsdiqlənməyib)</span>' +
+      '<small>Yenilənib: ' + HS.hisseler(K.vaxt.toISOString()).saat + ' · <button type="button" class="bd-link" id="bdMrYenile">indi yenilə</button></small></div>';
+    el('bdMrYenile').onclick = function () { delete mrKes[id]; yenile(); };
+    // Bölgü: qiymətə və mənbəyə görə
+    var qy = S.qiy[v], mn = S.menbe[v];
+    var qKeys = Object.keys(qy).map(Number).sort(function (a, b) { return b - a; });
+    bol.innerHTML = qKeys.length
+      ? '<div class="bd-mr-bolgu"><span class="etiket">Qiymətə görə</span><span>' + qKeys.map(function (k) { return reqem(k) + ' AZN × ' + qy[k]; }).join(' · ') + '</span>' +
+        '<span class="etiket">Haradan</span><span>' + Object.keys(mn).map(function (k) { return e(k) + ' — ' + mn[k]; }).join(' · ') + '</span></div>'
+      : '<p class="bd-ipucu">' + (v === 'odeyen' ? 'Hələ ödəyən yoxdur.' : 'Hələ müraciət yoxdur.') + '</p>';
+
+    var r = mrHesabla(d, id, v), h = '';
+    var s = function (ad, val, cls) { h += '<div class="bd-n' + (cls ? ' ' + cls : '') + '"><span>' + ad + '</span><b>' + val + '</b></div>'; };
+    if (d.mr.menyu === 'qarisiq') s('Yemək və içki (' + r.menyuSay + ' nəfər, əl ilə)', pul(r.yemek));
+    else s('Yemək və içki (' + r.adam + ' × ' + (r.menyu ? reqem(eded(r.menyu.qiymet)) : '—') + ')', r.menyu ? pul(r.yemek) : 'menyu seçilməyib');
+    if (r.servis) s('Servis haqqı (' + reqem(eded(d.servis_faiz)) + '%)', pul(r.servis));
+    if (r.minFerq) s('Minimum məbləğə çatdırmaq üçün', pul(r.minFerq), 'xeber');
+    if (r.diger) s('Digər xərclər', pul(r.diger));
+    s('Ümumi xərc', pul(r.xerc), 'cem');
+    r.gr.forEach(function (x) { s(x.ad + ' (' + x.n + ' nəfər)', pul(x.pul)); });
+    if (r.pulsuz) s('Ödənişsiz (' + r.pulsuz + ' nəfər)', pul(0));
+    if (r.sponsor) s('Sponsor dəstəyi', pul(r.sponsor));
+    s('Ümumi gəlir', pul(r.gelir), 'cem');
+    s(r.qalan >= 0 ? 'Qalan' : 'Çatışmayan', pul(r.qalan), 'esas' + (r.qalan < 0 ? ' menfi' : ''));
+    if (d.mr.menyu === 'qarisiq' && r.menyuSay !== r.adam)
+      h += '<p class="xeberdarliq">Menyularda ' + r.menyuSay + ' nəfər yazılıb, bu görünüşdə isə ' + r.adam + ' nəfər var (ödənişsizlər daxil). Menyu saylarını yoxlayın.</p>';
+    if (v === 'hamisi' && (G.tesdiq.n || G.yeni.n))
+      h += '<p class="bd-ipucu">Bu, hamı ödəsə olacaq nəticədir. İndiki vəziyyət üçün “Yalnız ödəyənlər”i seçin.</p>';
+    net.innerHTML = h;
+    if (el('bdMenyuCem')) el('bdMenyuCem').textContent = r.menyuSay + ' nəfər';
+    cub((r.qalan >= 0 ? 'Qalan ' : 'Çatışmayan ') + pul(r.qalan), (v === 'odeyen' ? 'Yalnız ödəyənlər' : 'Hamısı ödəsə') + ' · ' + r.adam + ' nəfər · gəlir ' + pul(r.gelir), r.qalan < 0);
+  }
+  window.bdMrYenile = function () { mrKes = {}; if (cari && cari.data.rejim === 'mr') yenile(); else if (!cari && gorunus === 'hesablar') window.bdYukle(true); };
   function vez() {
     el('bdCubuqVez').textContent = deyisib ? 'Saxlanmayıb' : (cari.id ? 'Saxlanıb ✓' : '');
     el('bdCubuqVez').className = deyisib ? 'gozleyir' : '';
@@ -581,7 +752,7 @@
   var gelenKes = {};
   function gelenGoster() {
     var p = el('bdGelen'), id = cari.event_id;
-    if (!id || cari.data.rejim === 'plan') { p.hidden = true; return; }
+    if (!id || cari.data.rejim !== 'deqiq') { p.hidden = true; return; }
     var yaz = function (x) { p.hidden = false; p.textContent = 'Dəvətlər bölməsinə görə: ' + x.kart + ' kart, gəlib ' + x.gelen + ' nəfər.'; };
     if (gelenKes[id]) return yaz(gelenKes[id]);
     db.from('tickets').select('revoked,checked_in_at').eq('event_id', id).then(function (r) {
@@ -642,7 +813,7 @@
     if (!window.XLSX) { HSalet('xlsx').then(excel, function () { bildir('Alət yüklənmədi. İnterneti yoxlayıb yenidən basın.'); }); return; }
     var d = cari.data, r = hesabla(d), m = mekan(cari.mekan_id), g = gorus(cari.event_id), q = d.qrup, rows = [];
     var s = function (a, b, c, t) { rows.push([a, b == null ? '' : b, c == null ? '' : c, t == null ? '' : t]); };
-    s('Hesablama', cari.ad); s('Növ', d.rejim === 'plan' ? 'Planlama' : 'Dəqiq hesab'); s('Məkan', m ? m.ad : ''); s('Görüş', g ? gorusAdi(g) : 'hələ yoxdur'); s('');
+    s('Hesablama', cari.ad); s('Növ', d.rejim === 'plan' ? 'Planlama' : d.rejim === 'mr' ? 'Müraciətlərdən' : 'Dəqiq hesab'); s('Məkan', m ? m.ad : ''); s('Görüş', g ? gorusAdi(g) : 'hələ yoxdur'); s('');
     if (d.rejim === 'plan') {
       var R = planHesabla(d), p = d.plan;
       s('TƏXMİNİ RƏQƏMLƏR', 'Ən az', 'Ən çox');
@@ -663,6 +834,30 @@
       ws1['!cols'] = [{ wch: 40 }, { wch: 20 }, { wch: 20 }, { wch: 10 }];
       XLSX.utils.book_append_sheet(wb1, ws1, 'Büdcə');
       XLSX.writeFile(wb1, 'HER-Society-budce-' + cari.ad.replace(/[^\wəöüğıçşƏÖÜĞIÇŞİ\- ]+/g, '').trim().replace(/\s+/g, '-') + '.xlsx');
+      return;
+    }
+    if (d.rejim === 'mr') {
+      s('MÜRACİƏTLƏRDƏN', 'Hamısı ödəsə', 'Yalnız ödəyənlər');
+      var A = mrHesabla(d, cari.event_id, 'hamisi'), B = mrHesabla(d, cari.event_id, 'odeyen');
+      if (A.yox) s('Müraciətlər yüklənməyib — hesablamanı açıb yenidən yükləyin');
+      ['odenildi', 'tesdiq', 'yeni'].forEach(function (k) {
+        var a = A.gr.filter(function (x) { return x.k === k; })[0], b = B.gr.filter(function (x) { return x.k === k; })[0];
+        s(MR_AD[k] + ' — nəfər', a ? a.n : 0, b ? b.n : 0); s(MR_AD[k] + ' — AZN', yuvarla(a ? a.pul : 0), yuvarla(b ? b.pul : 0));
+      });
+      s('Ödənişsiz', A.pulsuz, B.pulsuz); s('Cəmi adam', A.adam, B.adam); s('');
+      s('Menyu', d.mr.menyu === 'qarisiq' ? 'qarışıq (əl ilə)' : (A.menyu ? A.menyu.ad + ' (' + reqem(eded(A.menyu.qiymet)) + ')' : '—'));
+      if (d.mr.menyu === 'qarisiq') d.menyular.forEach(function (x) { if (tam(x.say)) s('  ' + x.ad + ' (' + reqem(eded(x.qiymet)) + ')', tam(x.say)); });
+      s('DİGƏR XƏRCLƏR'); d.xercler.forEach(function (x) { s(x.ad + (x.adambasi ? ' (adambaşı ' + reqem(eded(x.mebleg)) + ')' : ''), yuvarla(x.adambasi ? eded(x.mebleg) * A.adam : eded(x.mebleg)), yuvarla(x.adambasi ? eded(x.mebleg) * B.adam : eded(x.mebleg))); }); s('');
+      s('NƏTİCƏ', 'Hamısı ödəsə', 'Yalnız ödəyənlər');
+      s('Yemək və içki', yuvarla(A.yemek), yuvarla(B.yemek)); s('Servis haqqı', yuvarla(A.servis), yuvarla(B.servis));
+      s('Minimum məbləğə çatdırma', yuvarla(A.minFerq), yuvarla(B.minFerq)); s('Digər xərclər', yuvarla(A.diger), yuvarla(B.diger));
+      s('Ümumi xərc', yuvarla(A.xerc), yuvarla(B.xerc)); s('Sponsor dəstəyi', yuvarla(A.sponsor), yuvarla(B.sponsor));
+      s('Ümumi gəlir', yuvarla(A.gelir), yuvarla(B.gelir)); s('Qalan (mənfi — çatışmayan)', yuvarla(A.qalan), yuvarla(B.qalan));
+      if (d.qeyd) { s(''); s('Qeyd', d.qeyd); }
+      var wb2 = XLSX.utils.book_new(), ws2 = XLSX.utils.aoa_to_sheet(rows);
+      ws2['!cols'] = [{ wch: 40 }, { wch: 18 }, { wch: 18 }];
+      XLSX.utils.book_append_sheet(wb2, ws2, 'Büdcə');
+      XLSX.writeFile(wb2, 'HER-Society-budce-' + cari.ad.replace(/[^\wəöüğıçşƏÖÜĞIÇŞİ\- ]+/g, '').trim().replace(/\s+/g, '-') + '.xlsx');
       return;
     }
     s('MENYULAR', 'Nəfər', 'AZN'); d.menyular.forEach(function (x) { if (tam(x.say)) s(x.ad + ' (' + reqem(eded(x.qiymet)) + ')', tam(x.say), yuvarla(tam(x.say) * eded(x.qiymet))); }); s('');

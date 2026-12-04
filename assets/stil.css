@@ -726,3 +726,11 @@ img,video,canvas,svg,input,select,textarea{max-width:100%}
 .qy-xana input:focus{outline:none}
 .qy-xana:focus-within{outline:2px solid var(--bordo);outline-offset:-1px}
 .yalniz-devet #istirakAc{width:100%;min-height:58px;font-size:16px;letter-spacing:.16em}
+
+/* ---------- Büdcə: müraciətlərdən (4 dekabr) ---------- */
+.bd-mr-qeyd{display:flex;flex-direction:column;gap:4px;border:1px solid var(--xett);background:#fff;padding:12px 14px;font-variant-numeric:lining-nums}
+.bd-mr-qeyd b{font-size:19px;font-weight:600}
+.bd-mr-qeyd span{font-size:17px;line-height:1.4}
+.bd-mr-qeyd small{font-size:15px;font-style:italic;opacity:.85}
+.bd-mr-bolgu{display:flex;flex-direction:column;gap:4px;font-size:17px;line-height:1.45;font-variant-numeric:lining-nums}
+.bd-mr-bolgu .etiket{margin-top:6px}

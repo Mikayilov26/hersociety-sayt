@@ -61,7 +61,7 @@
       }
       if (t === 'albom' && var_(c, 'photos', 'events') && window.albomYenile) window.albomYenile();
       if (t === 'statistika' && var_(c, 'events', 'tickets', 'photos', 'feedback') && window.stYukle) window.stYukle();
-      if (t === 'budce' && var_(c, 'budce_mekanlar', 'budce_menyular', 'budce_hesablar', 'events', 'tickets') && window.bdYukle) window.bdYukle(true);
+      if (t === 'budce' && var_(c, 'budce_mekanlar', 'budce_menyular', 'budce_hesablar', 'events', 'tickets', 'muracietler') && window.bdYukle) window.bdYukle(true);
       if (t === 'hesab' && c.admins && window.hsAdminler) window.hsAdminler();
     } catch (x) { console.error(x); }
   }
