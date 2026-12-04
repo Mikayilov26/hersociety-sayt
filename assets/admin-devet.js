@@ -18,7 +18,7 @@
     Promise.all([
       db.from('events').select('id,title,topic,guest_name,guest_title,starts_at,time_tbd,venue,venue_detail,card_note,door_active,price,capacity,seats_full').is('deleted_at', null).order('starts_at', { ascending: false }),
       db.from('tickets').select('event_id,revoked,checked_in_at'),
-      db.from('muracietler').select('event_id').eq('status', 'yeni')
+      db.from('muracietler').select('event_id').eq('status', 'yeni').is('silinib_at', null)
     ]).then(function (r) {
       var yeniM = {};
       (r[2] && r[2].data || []).forEach(function (m) { yeniM[m.event_id] = (yeniM[m.event_id] || 0) + 1; });

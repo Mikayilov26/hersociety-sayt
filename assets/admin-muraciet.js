@@ -6,9 +6,9 @@
   var el = function (id) { return document.getElementById(id); };
   if (!db || !el('mrPanel')) return;
 
-  var ev = null, list = [], kartlar = {}, filtr = 'yeni', acik = null, ilk = true;
-  var BASLIQ = { yeni: 'Yeni müraciətlər', tesdiq: 'Ödəniş gözləyənlər', odenildi: 'Ödəniş edənlər', legv: 'Ləğv edilənlər' };
-  var BOS = { yeni: 'Yeni müraciət yoxdur.', tesdiq: 'Ödəniş gözləyən yoxdur.', odenildi: 'Hələ ödəniş edən yoxdur.', legv: 'Ləğv edilən yoxdur.' };
+  var ev = null, list = [], silinenler = [], kartlar = {}, filtr = 'yeni', acik = null, ilk = true;
+  var BASLIQ = { yeni: 'Yeni müraciətlər', tesdiq: 'Ödəniş gözləyənlər', odenildi: 'Ödəniş edənlər', legv: 'Ləğv edilənlər', silinib: 'Silinənlər' };
+  var BOS = { yeni: 'Yeni müraciət yoxdur.', tesdiq: 'Ödəniş gözləyən yoxdur.', odenildi: 'Hələ ödəniş edən yoxdur.', legv: 'Ləğv edilən yoxdur.', silinib: 'Silinən yoxdur.' };
   var SEBEBLER = [
     ['dolub', 'Yerlər dolub'],
     ['legv', 'Görüş ləğv olundu'],
@@ -121,8 +121,10 @@
     return db.from('muracietler').select('*').eq('event_id', id).order('created_at', { ascending: false }).then(function (r) {
       if (r.error) throw r.error;
       if (!ev || ev.id !== id) return;
-      list = r.data || [];
-      var ids = list.filter(function (m) { return m.odenildi_at; }).map(function (m) { return m.id; });
+      // Silinən (sınaq/səhv) müraciətlər ayrıca: siyahıya, yer sayına və gəlirə düşmür
+      silinenler = (r.data || []).filter(function (m) { return m.silinib_at; });
+      list = (r.data || []).filter(function (m) { return !m.silinib_at; });
+      var ids = list.concat(silinenler).filter(function (m) { return m.odenildi_at; }).map(function (m) { return m.id; });
       if (!ids.length) { kartlar = {}; return; }
       return db.from('tickets').select('id,name,secret,revoked,muraciet_id,num').in('muraciet_id', ids).order('num').then(function (t) {
         if (t.error) throw t.error;
@@ -136,7 +138,9 @@
     var say = { yeni: 0, tesdiq: 0, odenildi: 0, legv: 0 }, nefer = { tesdiq: 0, odenildi: 0 }, gelir = 0;
     list.forEach(function (m) {
       say[m.status]++;
-      if (nefer[m.status] != null) nefer[m.status] += m.adlar.length;
+      // Yer: ödəniş gözləyənlər + ödəyənlərin etibarlı kartları (ləğv olunmuş kart yer tutmur)
+      if (m.status === 'tesdiq') nefer.tesdiq += m.adlar.length;
+      if (m.status === 'odenildi') nefer.odenildi += kartlar[m.id] ? kartlar[m.id].filter(function (k) { return !k.revoked; }).length : m.adlar.length;
       if (m.status === 'odenildi' && cem(m) != null) gelir += cem(m);
     });
     if (ilk) { ilk = false; filtr = say.yeni ? 'yeni' : say.tesdiq ? 'tesdiq' : say.odenildi ? 'odenildi' : 'yeni'; }
@@ -149,16 +153,20 @@
     el('mrXulase').innerHTML = (ev.capacity ? 'Yer: <b>' + ayrilan + '/' + ev.capacity + '</b>' : 'Ayrılan yer: <b>' + ayrilan + '</b>') +
       (gelir ? ' · ' + azn(gelir) : '');
     el('mrBasliq').textContent = BASLIQ[filtr];
-    var g = list.filter(function (m) { return m.status === filtr; });
+    var g = filtr === 'silinib' ? silinenler : list.filter(function (m) { return m.status === filtr; });
     el('mrSiyahi').innerHTML = g.map(kartHtml).join('') || '<p class="bos-qeyd">' + (list.length ? BOS[filtr] : 'Hələ müraciət yoxdur. Saytda növbəti görüş kartında “İştirak etmək istəyirəm” düyməsi var.') + '</p>';
-    var l = el('mrLegvGoster');
-    if (filtr === 'legv') { l.hidden = false; l.textContent = '← Aktiv müraciətlərə qayıt'; }
-    else { l.hidden = !say.legv; l.textContent = 'Ləğv edilənlər (' + say.legv + ')'; }
+    var l = el('mrLegvGoster'), sl = el('mrSilGoster');
+    if (filtr === 'legv' || filtr === 'silinib') { l.hidden = false; l.textContent = '← Aktiv müraciətlərə qayıt'; if (sl) sl.hidden = true; }
+    else {
+      l.hidden = !say.legv; l.textContent = 'Ləğv edilənlər (' + say.legv + ')';
+      if (sl) { sl.hidden = !silinenler.length; sl.textContent = 'Silinənlər (' + silinenler.length + ')'; }
+    }
     if (window.dvMrSay) window.dvMrSay(say.yeni);
     if (window.mrTabSay) window.mrTabSay();
   }
 
   function esasDuyme(m) {
+    if (m.silinib_at) return ['silberpa', 'Bərpa et', ''];
     if (m.status === 'yeni') return ['tesdiq', 'Təsdiqlə', 'dolu'];
     if (m.status === 'tesdiq') return ['odenildi', 'Ödənildi', 'dolu'];
     if (m.status === 'odenildi') return m.kart_mesaj_at ? ['kart', 'Kartları yenidən göndər', ''] : ['kart', 'Kartları göndər', 'dolu'];
@@ -166,10 +174,12 @@
   }
   function elaveDuymeler(m) {
     var d = [];
+    if (m.silinib_at) return d;
     if (m.status === 'yeni') d.push(['odenildi', 'Ödənildi (təsdiqsiz)']);
     if (m.status === 'tesdiq') d.push(['odenis', 'Ödəniş mesajını yenidən aç']);
     if (m.status === 'legv') d.push(['legvmesaj', 'Ləğv mesajını aç']);
     if (m.status !== 'legv') d.push(['legv', 'Ləğv et', 'tehlike']);
+    d.push(['sil', 'Sil (sınaq / səhv müraciət)', 'tehlike']);
     return d;
   }
 
@@ -183,7 +193,7 @@
     if (c != null) alt.push(azn(c));
     alt.push(vaxt(m.created_at));
     var mn = menbe(m);
-    var qeyd = m.status === 'tesdiq' && m.odenis_mesaj_at ? 'Ödəniş mesajı göndərilib' : m.status === 'odenildi' && m.kart_mesaj_at ? 'Kart göndərilib ✓' : m.status === 'legv' && m.legv_sebebi ? 'Səbəb: ' + m.legv_sebebi : '';
+    var qeyd = m.silinib_at ? 'Silinib: ' + vaxt(m.silinib_at) + (m.silen ? ' · ' + m.silen : '') : m.status === 'tesdiq' && m.odenis_mesaj_at ? 'Ödəniş mesajı göndərilib' : m.status === 'odenildi' && m.kart_mesaj_at ? 'Kart göndərilib ✓' : m.status === 'legv' && m.legv_sebebi ? 'Səbəb: ' + m.legv_sebebi : '';
     return '<div class="mr-kart mr-' + m.status + (ac ? ' acik' : '') + '">' +
       '<div class="mr-bas"><div class="mr-ad">' + e(m.adlar[0]) + (n > 1 ? ' <small>+' + (n - 1) + '</small>' : '') + '</div>' +
         '<button type="button" class="mr-daha" data-daha="' + m.id + '" aria-expanded="' + ac + '" aria-label="Ətraflı">' + (ac ? '×' : '⋯') + '</button></div>' +
@@ -207,8 +217,9 @@
   });
   el('mrLegvGoster').addEventListener('click', function () {
     var say = list.filter(function (m) { return m.status === 'yeni'; }).length;
-    filtr = filtr === 'legv' ? (say ? 'yeni' : 'tesdiq') : 'legv'; acik = null; ciz();
+    filtr = (filtr === 'legv' || filtr === 'silinib') ? (say ? 'yeni' : 'tesdiq') : 'legv'; acik = null; ciz();
   });
+  if (el('mrSilGoster')) el('mrSilGoster').addEventListener('click', function () { filtr = 'silinib'; acik = null; ciz(); });
 
   el('mrDolub').addEventListener('change', function () {
     var v = el('mrDolub').checked;
@@ -276,7 +287,7 @@
     var t = x.target.closest('[data-daha]');
     if (t) { var id = t.getAttribute('data-daha'); acik = acik === id ? null : id; ciz(); return; }
     var b = x.target.closest('[data-mr]'); if (!b) return;
-    var m = list.filter(function (k) { return k.id === b.getAttribute('data-id'); })[0]; if (!m) return;
+    var m = list.concat(silinenler).filter(function (k) { return k.id === b.getAttribute('data-id'); })[0]; if (!m) return;
     var a = b.getAttribute('data-mr');
     if (a === 'tesdiq' || a === 'odenis') return tesdiqAc(m, a === 'odenis');
     if (a === 'odenildi') return odenildiAc(m);
@@ -284,7 +295,29 @@
     if (a === 'legv') return legvAc(m);
     if (a === 'legvmesaj') return legvMesajAc(m);
     if (a === 'berpa') return berpaAc(m);
+    if (a === 'sil') return silAc(m, true);
+    if (a === 'silberpa') return silAc(m, false);
   });
+
+  // Sil: bazadan silinmir — siyahıdan, yer sayından və gəlirdən çıxır, kartları etibarsız olur. "Silinənlər"dən bərpa olunur.
+  function silAc(m, sil) {
+    var kartSay = (kartlar[m.id] || []).filter(function (k) { return !k.revoked; }).length;
+    modal(sil ? 'Müraciət silinsin?' : 'Müraciət bərpa edilsin?',
+      insanlar(m) + (sil
+        ? '<p>Sınaq və ya səhv müraciət üçündür. Qonağa mesaj getmir.</p><p>Müraciət siyahıdan, yer sayından və gəlirdən çıxacaq' + (kartSay ? ', ' + kartSay + ' dəvət kartı etibarsız olacaq' : '') + '. Qeyd itmir — aşağıdakı “Silinənlər” bölməsindən bərpa edə bilərsiniz.</p>'
+        : '<p>Müraciət əvvəlki yerinə qayıdacaq' + (m.status === 'odenildi' ? ', dəvət kartları yenidən etibarlı olacaq' : '') + '.</p>'),
+      [[sil ? 'Sil' : 'Bərpa et', function () {
+        db.rpc('muraciet_sil', { m: m.id, sil: sil }).then(function (r) {
+          if (r.error) return xeta(r.error);
+          if (r.data === 'artiq') return bildir('Bu nömrə ilə bu görüşə başqa aktiv müraciət var.');
+          bildir(sil ? 'Müraciət silindi.' : 'Müraciət bərpa olundu.');
+          if (window.dvBiletleriYenile) window.dvBiletleriYenile();
+          if (!sil) filtr = 'yeni';
+          ilk = !sil; acik = null; yukle();
+        });
+      }, 'dolu'], ['Geri', function () {}]]);
+    pencereIzle(m);
+  }
 
   function insanlar(m) { return '<p class="mr-m-ad">' + m.adlar.map(e).join(', ') + '<br><small>' + m.adlar.length + ' nəfər' + (cem(m) != null ? ' · <b>' + azn(cem(m)) + '</b>' : '') + '</small></p>'; }
 
@@ -400,7 +433,7 @@
 
   /* ---------- Dəvətlər tabında yeni müraciət sayı ---------- */
   window.mrTabSay = function () {
-    return db.from('muracietler').select('id', { count: 'exact', head: true }).eq('status', 'yeni').then(function (r) {
+    return db.from('muracietler').select('id', { count: 'exact', head: true }).eq('status', 'yeni').is('silinib_at', null).then(function (r) {
       var s = el('mrTabSay'); if (!s || r.error) return;
       s.textContent = r.count || ''; s.hidden = !r.count;
     });
