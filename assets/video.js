@@ -35,6 +35,36 @@
     var bas = x - (en + (pad || 0) * o) / 2 + (pad || 0) * o;
     for (var j = 0; j < metn.length; j++) { g.fillText(metn[j], bas, y); bas += w[j] + ls * o; }
   }
+  // mətnin eni (yaz() kimi ölçür)
+  function en(g, metn, font, o, ls, pad) {
+    g.font = font.replace('{o}', o);
+    if (!ls) return g.measureText(metn).width + (pad || 0) * o;
+    var e = 0; for (var i = 0; i < metn.length; i++) e += g.measureText(metn[i]).width + ls * o;
+    return e + (pad || 0) * o;
+  }
+  // uzun məkanı iki sətrə böl: əvvəl ";" və ya "," üzrə, yoxdursa sözləri tarazla
+  function ikiSetir(s) {
+    s = String(s || '').trim();
+    var m = s.match(/^(.+?)\s*[;,]\s*(.+)$/);
+    if (m) return [m[1].trim(), m[2].trim()];
+    var sz = s.split(/\s+/);
+    if (sz.length < 2) return [s];
+    var yaxsi = 1, ferq = 1e9;
+    for (var i = 1; i < sz.length; i++) {
+      var f = Math.abs(sz.slice(0, i).join(' ').length - sz.slice(i).join(' ').length);
+      if (f < ferq) { ferq = f; yaxsi = i; }
+    }
+    return [sz.slice(0, yaxsi).join(' '), sz.slice(yaxsi).join(' ')];
+  }
+  // sətirləri eyni ölçüdə yaz (ən geniş sətir maxEn-ə sığana qədər kiçilir)
+  function yazSetirler(g, setirler, font, olcu, x, y, ara, ls, pad, maxEn) {
+    var o = olcu;
+    while (o > olcu * 0.5) {
+      var sigir = setirler.every(function (st) { return en(g, st, font, o, ls, pad) <= maxEn; });
+      if (sigir) break; o -= 1;
+    }
+    setirler.forEach(function (st, i) { yaz(g, st, font, o, x, y + i * ara * (o / olcu), ls, pad); });
+  }
   // fadeUp(el,t,a,d,dy): şəffaflıq, aşağıdan qalxma və bulanıqlıq
   function fadeUp(g, t, a, d, dy, f) {
     var x = eo(p(t, a, d || 0.8));
@@ -51,7 +81,8 @@
       basliq: ev.title || 'Çay Süfrəsi', movzu: ev.topic || '',
       qonaq: boyukAz(ev.guest_name || ''), titul: ev.guest_title || '',
       hefte: boyukAz(t.hefte), gun: String(t.gun), ay: boyukAz(t.ay),
-      mekan: boyukMekan(ev.venue || ''), seher: ev.venue_detail || '',
+      mekan: boyukMekan(ev.venue || ''), mekanSetir: ikiSetir(boyukMekan(ev.venue || '')), seher: ev.venue_detail || '',
+      tarixAlt: t.gun + ' ' + boyukAz(t.ay),
       kartAlt: t.gun + ' ' + boyukAz(t.ay) + (ev.venue ? ' · ' + boyukMekan(ev.venue) : '')
     };
   }
@@ -100,7 +131,10 @@
       g.globalAlpha = alfa * ta;
       g.fillStyle = RED; yaz(g, 'HER SOCIETY', '600 {o}px HSCG', 20, 540, 938, 0.42, 0.42, 640);
       g.fillStyle = WINE; yaz(g, d.basliq, '{o}px HSPinyon', 104, 540, 1041, 0, 0, 640);
-      g.fillStyle = INK; yaz(g, d.kartAlt, '600 {o}px HSCGL', 22, 540, 1114, 0.32, 0.32, 640);
+      g.fillStyle = INK;
+      var KF = '600 {o}px HSCGL';
+      if (d.mekanSetir.length < 2 || en(g, d.kartAlt, KF, 22, 0.32, 0.32) <= 640) yaz(g, d.kartAlt, KF, 22, 540, 1114, 0.32, 0.32, 640);
+      else yazSetirler(g, [d.tarixAlt + ' · ' + d.mekanSetir[0], d.mekanSetir[1]], KF, 22, 540, 1104, 34, 0.32, 0.32, 640);
     }
     g.restore();
   }
@@ -302,8 +336,15 @@
       yaz(g, d.ay, '600 {o}px HSCG', 28, 770, 1448, 0.3, 0, 236);
       g.fillStyle = WINE; yaz(g, d.gun, '400 {o}px HSBodoni96', 150, 540, 1480, 0, 0, 200);
     });
-    fadeUp(g, t, 10.6, 0.8, 26, function () { g.fillStyle = INK; yaz(g, d.mekan, '600 {o}px HSCG', 34, 540, 1601, 0.28, 0.28, maxEn); });
-    if (d.seher) fadeUp(g, t, 10.8, 0.8, 26, function () { g.globalAlpha *= 0.85; g.fillStyle = INK; yaz(g, d.seher, 'italic 400 {o}px HSCG', 34, 540, 1653, 0, 0, maxEn); });
+    // məkan bir sətrə sığmırsa (və ya şrift çox kiçilməli olursa) iki sətrə keçir
+    var MF = '600 {o}px HSCG', ikiS = d.mekanSetir.length > 1 && en(g, d.mekan, MF, 34, 0.28, 0.28) > maxEn;
+    var mY = ikiS ? 1580 : 1601, sY = ikiS ? 1683 : 1653;
+    fadeUp(g, t, 10.6, 0.8, 26, function () {
+      g.fillStyle = INK;
+      if (ikiS) yazSetirler(g, d.mekanSetir, MF, 34, 540, mY, 46, 0.28, 0.28, maxEn);
+      else yaz(g, d.mekan, MF, 34, 540, mY, 0.28, 0.28, maxEn);
+    });
+    if (d.seher) fadeUp(g, t, 10.8, 0.8, 26, function () { g.globalAlpha *= 0.85; g.fillStyle = INK; yaz(g, d.seher, 'italic 400 {o}px HSCG', ikiS ? 32 : 34, 540, sY, 0, 0, maxEn); });
     fadeUp(g, t, 11.1, 0.8, 26, function () {
       g.fillStyle = RED; yaz(g, 'YERLƏR MƏHDUDDUR', '700 {o}px HSCG', 22, 540, 1732, 0.42, 0.42, maxEn);
       g.fillStyle = INK; yaz(g, 'Yerinizi ayırmaq üçün bizə yazın', 'italic 500 {o}px HSCG', 40, 540, 1785, 0, 0, maxEn);
