@@ -134,7 +134,7 @@
       g.fillStyle = INK;
       var KF = '600 {o}px HSCGL';
       if (d.mekanSetir.length < 2 || en(g, d.kartAlt, KF, 22, 0.32, 0.32) <= 640) yaz(g, d.kartAlt, KF, 22, 540, 1114, 0.32, 0.32, 640);
-      else yazSetirler(g, [d.tarixAlt + ' · ' + d.mekanSetir[0], d.mekanSetir[1]], KF, 22, 540, 1104, 34, 0.32, 0.32, 640);
+      else yazSetirler(g, [d.tarixAlt, d.mekanSetir[0], d.mekanSetir[1]], KF, 22, 540, 1104, 34, 0.32, 0.32, 640);
     }
     g.restore();
   }
