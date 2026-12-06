@@ -128,8 +128,12 @@
         ? '<p class="qeyd-italik" style="margin-top:18px"><span class="setir">Bu görüş üçün yerlər dolub.</span><span class="setir">Növbəti görüşdə sizi görməyə şad olarıq.</span></p>' +
           '<a class="duyme" href="https://instagram.com/hersociety.az" target="_blank" rel="noopener" lang="en" style="text-transform:none;letter-spacing:.08em">@hersociety.az</a>'
         : '<p class="qeyd-italik" style="margin-top:18px"><span class="setir">Yerlər məhduddur.</span></p>' +
-          '<button class="duyme dolu" type="button" id="istirakAc" aria-expanded="false" aria-controls="istirakForm">İştirak etmək istəyirəm</button>' +
-          window.HSistirak.html()) +
+          // Admin "Instagram DM" seçibsə (yalnız saytda, xüsusi linkdə yox): düymə Instagram DM-i açır, forma yoxdur
+          (g !== xususi && g.qeydiyyat === 'instagram'
+            ? '<a class="duyme dolu" href="https://ig.me/m/hersociety.az" target="_blank" rel="noopener" id="istirakDm" style="padding:14px 28px;line-height:1.5">İştirak etmək istəyirəm</a>' +
+              '<p class="qeyd-italik" style="margin-top:10px;font-size:.9em"><span class="setir">Instagram-da bizə yazın, yerinizi ayıraq.</span></p>'
+            : '<button class="duyme dolu" type="button" id="istirakAc" aria-expanded="false" aria-controls="istirakForm">İştirak etmək istəyirəm</button>' +
+              window.HSistirak.html())) +
       '</div></div>';
     window.HSistirak.bagla(g, g === xususi ? g.link : null, g === xususi ? g.qiymet : saytQiymet[g.id]);
     clearInterval(geriSayimTaymer);
@@ -219,7 +223,7 @@
   function yukle() {
     if (!db) { gorusler = EHTIYAT; hamisi(); return; }
     Promise.all([
-      db.from('events').select('id,title,topic,guest_name,guest_title,starts_at,time_tbd,venue,venue_detail,album_open,feedback_open,seats_full').eq('published', true).is('deleted_at', null),
+      db.from('events').select('id,title,topic,guest_name,guest_title,starts_at,time_tbd,venue,venue_detail,album_open,feedback_open,seats_full,qeydiyyat').eq('published', true).is('deleted_at', null),
       db.from('photos').select('id,event_id,site_path,created_at,focus_x,focus_y').eq('on_site', true).not('site_path', 'is', null).order('created_at', { ascending: false })
     ]).then(function (r) {
       if (r[0].error) throw r[0].error;

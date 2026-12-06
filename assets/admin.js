@@ -4,7 +4,7 @@
   var el = function (id) { return document.getElementById(id); };
   var ALBOM_LINK = 'https://hersociety.az/albom';
   var ZIP_HISSE = 60;
-  var EV_SAHELER = 'id,title,topic,guest_name,guest_title,starts_at,venue,venue_detail,card_note,map_url,album_open,feedback_open,published,door_active,time_tbd,price,capacity,seats_full,sayt_qayda,qiymet_goster,updated_at';
+  var EV_SAHELER = 'id,title,topic,guest_name,guest_title,starts_at,venue,venue_detail,card_note,map_url,album_open,feedback_open,published,door_active,time_tbd,price,capacity,seats_full,sayt_qayda,qiymet_goster,qeydiyyat,updated_at';
 
   var istifadeci = null, gorusler = [], sekiller = [], url = {}, secilen = new Set(), filtr = 'hamisi', redakte = null;
 
@@ -264,6 +264,7 @@
     el('fPrice').value = g && g.price != null ? +g.price : '';
     el('fCapacity').value = g && g.capacity != null ? g.capacity : '';
     el('fSeatsFull').checked = !!(g && g.seats_full);
+    (g && g.qeydiyyat === 'instagram' ? el('fQeydInsta') : el('fQeydForm')).checked = true;
     // Saytda qiymət qaydası (endirim faizi)
     el('fQiymetGoster').checked = !!(g && g.qiymet_goster);
     if (window.HSqiymet) {
@@ -409,7 +410,8 @@
       price: el('fPrice').value === '' ? null : Math.max(0, Math.round(parseFloat(el('fPrice').value.replace(',', '.')) * 100) / 100),
       capacity: el('fCapacity').value === '' ? null : Math.min(1000, Math.max(1, parseInt(el('fCapacity').value, 10))),
       seats_full: el('fSeatsFull').checked,
-      qiymet_goster: el('fQiymetGoster').checked
+      qiymet_goster: el('fQiymetGoster').checked,
+      qeydiyyat: el('fQeydInsta').checked ? 'instagram' : 'form'
     };
     if (formQayda) melumat.sayt_qayda = formQayda.oxu();
     if (melumat.price !== null && isNaN(melumat.price)) { el('fXeta').hidden = false; el('fXeta').textContent = 'Qiyməti rəqəmlə yazın.'; return; }
@@ -417,7 +419,7 @@
     // Yalnız dəyişən sahələr yazılır; başqa admin eyni sahəni dəyişibsə, soruşulur (admin-canli.js)
     var sorgu = !redakte ? db.from('events').insert(melumat) : !window.hsHisseliYaz ? db.from('events').update(melumat).eq('id', redakte.id) : window.hsHisseliYaz({
       cedvel: 'events', id: redakte.id, evvel: redakte, yeni: melumat, ne: 'görüşü', secim: 'id',
-      adlar: { title: 'görüşün adı', topic: 'mövzu', guest_name: 'qonaq', guest_title: 'qonağın titulu', starts_at: 'tarix/saat', time_tbd: 'saat bəlli deyil', venue: 'məkan', venue_detail: 'məkanın alt sətri', card_note: 'kartdakı cümlə', map_url: 'xəritə linki', published: 'saytda göstər', price: 'standart qiymət', capacity: 'yer sayı', seats_full: 'yerlər dolub', sayt_qayda: 'saytdakı endirim', qiymet_goster: 'qiyməti saytda göstər' }
+      adlar: { title: 'görüşün adı', topic: 'mövzu', guest_name: 'qonaq', guest_title: 'qonağın titulu', starts_at: 'tarix/saat', time_tbd: 'saat bəlli deyil', venue: 'məkan', venue_detail: 'məkanın alt sətri', card_note: 'kartdakı cümlə', map_url: 'xəritə linki', published: 'saytda göstər', price: 'standart qiymət', capacity: 'yer sayı', seats_full: 'yerlər dolub', sayt_qayda: 'saytdakı endirim', qiymet_goster: 'qiyməti saytda göstər', qeydiyyat: 'qeydiyyat üsulu' }
     });
     sorgu.then(function (r) {
       if (r.legv) { el('fXeta').hidden = false; el('fXeta').textContent = 'Saxlanmadı. Formanı bağlayıb yenidən açsanız, digər adminin versiyasını görəcəksiniz.'; return; }
