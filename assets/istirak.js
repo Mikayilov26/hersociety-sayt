@@ -22,6 +22,7 @@
     return '<form class="istirak" id="istirakForm" hidden novalidate>' +
       '<p class="zerif-el istirak-basliq">Yerinizi ayıraq</p>' +
       '<div class="sahe"><label for="isNefer">Neçə nəfərsiniz?</label><select id="isNefer">' +
+        '<option value="" selected disabled>Seçin</option>' +
         [1, 2, 3, 4, 5].map(function (n) { return '<option value="' + n + '">' + n + ' nəfər</option>'; }).join('') + '</select></div>' +
       '<p class="istirak-cem" id="isCem" hidden></p>' +
       '<div id="isAdlar" class="istirak-adlar"></div>' +
@@ -55,8 +56,9 @@
   var qiymet = null;
   function cemGoster() {
     var c = el('isCem'); if (!c) return;
-    if (!qiymet || !qiymet.cedvel) { c.hidden = true; return; }
-    var s = qiymet.cedvel[(+el('isNefer').value || 1) - 1], cem = s.reduce(function (a, b) { return a + b; }, 0);
+    // qiymət yalnız nəfər sayı seçiləndən sonra görünür
+    if (!qiymet || !qiymet.cedvel || !+el('isNefer').value) { c.hidden = true; return; }
+    var s = qiymet.cedvel[+el('isNefer').value - 1], cem = s.reduce(function (a, b) { return a + b; }, 0);
     c.innerHTML = 'İştirak haqqı: ' + (s.length > 1 ? s.join(' + ') + ' = ' : '') + '<b>' + cem + ' AZN</b>';
     c.hidden = false;
   }
@@ -86,10 +88,11 @@
       ac.hidden = acilsin;
       if (acilsin) { adSaheleri(); f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     });
-    el('isNefer').addEventListener('change', adSaheleri);
+    el('isNefer').addEventListener('change', function () { if (el('isXeta').textContent === 'Neçə nəfər olduğunuzu seçin.') xeta(''); adSaheleri(); });
     el('isOlke').addEventListener('change', function () { el('isKod').hidden = el('isOlke').value !== ''; el('isNomre').placeholder = el('isOlke').value === '994' ? '50 123 45 67' : 'nömrə'; });
     el('istirakForm').addEventListener('submit', function (ev) {
       ev.preventDefault(); xeta('');
+      if (!+el('isNefer').value) return xeta('Neçə nəfər olduğunuzu seçin.');
       var adlar = [].map.call(el('isAdlar').querySelectorAll('input'), function (i) { return i.value.replace(/\s+/g, ' ').trim().split(' ').map(function (w) { return w.charAt(0).toLocaleUpperCase('az') + w.slice(1); }).join(' '); });
       if (adlar.some(function (a) { return a.length < 3 || a.indexOf(' ') < 0; })) return xeta(MESAJ.ad);
       var t = nomre(); if (!t) return xeta(el('isOlke').value === '994' ? 'Nömrəni düzgün yazın, məsələn: 50 123 45 67.' : MESAJ.nomre);

@@ -121,7 +121,8 @@
       '<div><span class="etiket">Saat</span><span>' + (g.time_tbd ? HS.SAAT_YOX : t.saat) + '</span></div>' +
       '<div><span class="etiket">Məkan</span><span>' + e(mekan(g)) + '</span></div>' +
       '</div>' +
-      (g.seats_full ? '' : haqqHtml(g === xususi ? g.qiymet : saytQiymet[g.id])) +
+      // Saytda kartda qiymət göstərilmir — yalnız formada nəfər seçiləndə (6 dekabr qərarı)
+      (g.seats_full || g !== xususi ? '' : haqqHtml(g.qiymet)) +
       '<div class="geri-sayim" id="geriSayim" aria-label="Görüşə qalan vaxt">' +
       '<div><strong data-g="gun">–</strong><small>gün</small></div><div><strong data-g="saat">–</strong><small>saat</small></div><div><strong data-g="deq">–</strong><small>dəq</small></div></div>' +
       (g.seats_full
