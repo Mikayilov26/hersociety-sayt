@@ -4,7 +4,7 @@
   var HS = window.HS || {}, el = function (id) { return document.getElementById(id); };
   var OLKELER = [
     ['994', '+994 AZ'], ['90', '+90 TR'], ['7', '+7 RU/KZ'], ['995', '+995 GE'], ['380', '+380 UA'],
-    ['971', '+971 BƏƏ'], ['44', '+44 UK'], ['49', '+49 DE'], ['1', '+1 ABŞ'], ['', 'Digər']
+    ['971', '+971 BƏƏ'], ['44', '+44 UK'], ['49', '+49 DE'], ['31', '+31 NL'], ['1', '+1 ABŞ'], ['', 'Digər']
   ];
   var AZ_OPERATOR = /^(10|50|51|55|60|70|77|99)\d{7}$/;
   var MESAJ = {
