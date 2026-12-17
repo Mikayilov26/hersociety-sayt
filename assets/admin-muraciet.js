@@ -7,7 +7,11 @@
   if (!db || !el('mrPanel')) return;
 
   var ev = null, list = [], silinenler = [], kartlar = {}, filtr = 'yeni', acik = null, ilk = true;
-  var BASLIQ = { yeni: 'Yeni müraciətlər', tesdiq: 'Ödəniş gözləyənlər', odenildi: 'Ödəniş edənlər', legv: 'Ləğv edilənlər', silinib: 'Silinənlər' };
+  /* Ödəniş rejimi (17 dekabr 2026): ABB ödəniş linki hələ aktiv deyil.
+     false — "Təsdiqlə" qonağa "yeriniz rezerv edilib, ödəniş linki hazır olan kimi göndərəcəyik" mesajı göndərir (məbləğ və ödəniş qaydası yoxdur).
+     true  — əvvəlki variant: ödəniş qaydası + məbləğ + şərt linkləri (odenisMesaji). Geri qaytarmaq üçün true etmək kifayətdir. */
+  var ODENIS_AKTIV = false;
+  var BASLIQ = { yeni: 'Yeni müraciətlər', tesdiq: ODENIS_AKTIV ? 'Ödəniş gözləyənlər' : 'Təsdiqlənib · ödəniş gözləyir', odenildi: 'Ödəniş edənlər', legv: 'Ləğv edilənlər', silinib: 'Silinənlər' };
   var BOS = { yeni: 'Yeni müraciət yoxdur.', tesdiq: 'Ödəniş gözləyən yoxdur.', odenildi: 'Hələ ödəniş edən yoxdur.', legv: 'Ləğv edilən yoxdur.', silinib: 'Silinən yoxdur.' };
   var SEBEBLER = [
     ['dolub', 'Yerlər dolub'],
@@ -76,6 +80,16 @@
     s += '\nÖdənişdən sonra dəvət kartınızı göndərəcəyik.\n\n' +
       'İştirak şərtləri: https://hersociety.az/qaydalar\nGeri qaytarma siyasəti: https://hersociety.az/geri-qaytarma';
     return s;
+  }
+  // Ödəniş linki hələ olmayanda — şəxsi rezerv mesajı (məbləğsiz)
+  function rezervMesaji(m) {
+    var n = m.adlar.length;
+    return 'Salam, ' + xanim(m) + '! 🤍\n\n' +
+      'Ödəniş linkinin hazırlanması ilə bağlı kiçik texniki gecikmə yaşanır. Narahat olmayın, ' +
+      (n > 1 ? 'sizin və qonaqlarınızın (' + n + ' nəfər) qeydiyyatı uğurla qeydə alınıb və yerləriniz rezerv edilib. ✨'
+             : 'qeydiyyatınız uğurla qeydə alınıb və yeriniz rezerv edilib. ✨') + '\n\n' +
+      'Ödəniş linki hazır olan kimi sizə göndərəcəyik. Ödəniş tamamlandıqdan sonra ' + (n > 1 ? 'biletləriniz' : 'biletiniz') + ' də təqdim olunacaq.\n\n' +
+      'Anlayışınız və səbriniz üçün çox təşəkkür edirik! Sizinlə görüşümüzü səbirsizliklə gözləyirik. 🌸';
   }
   function kartMesaji(m) {
     var g = gorusYazi(), b = (kartlar[m.id] || []).filter(function (k) { return !k.revoked; });
@@ -176,7 +190,7 @@
     var d = [];
     if (m.silinib_at) return d;
     if (m.status === 'yeni') d.push(['odenildi', 'Ödənildi (təsdiqsiz)']);
-    if (m.status === 'tesdiq') d.push(['odenis', 'Ödəniş mesajını yenidən aç']);
+    if (m.status === 'tesdiq') d.push(['odenis', ODENIS_AKTIV ? 'Ödəniş mesajını yenidən aç' : 'Təsdiq mesajını yenidən aç']);
     if (m.status === 'legv') d.push(['legvmesaj', 'Ləğv mesajını aç']);
     if (m.status !== 'legv') d.push(['legv', 'Ləğv et', 'tehlike']);
     d.push(['sil', 'Sil (sınaq / səhv müraciət)', 'tehlike']);
@@ -185,7 +199,7 @@
 
   function kartHtml(m) {
     var c = cem(m), n = m.adlar.length, ac = acik === m.id, d = esasDuyme(m), iz = [];
-    if (m.odenis_mesaj_at) iz.push('Ödəniş mesajı göndərilib: ' + vaxt(m.odenis_mesaj_at));
+    if (m.odenis_mesaj_at) iz.push((ODENIS_AKTIV ? 'Ödəniş' : 'Təsdiq') + ' mesajı göndərilib: ' + vaxt(m.odenis_mesaj_at));
     if (m.odenildi_at) iz.push('Ödənilib: ' + vaxt(m.odenildi_at));
     if (m.kart_mesaj_at) iz.push('Kart göndərilib: ' + vaxt(m.kart_mesaj_at));
     if (m.legv_at) iz.push('Ləğv edilib: ' + vaxt(m.legv_at));
@@ -193,7 +207,7 @@
     if (c != null) alt.push(azn(c));
     alt.push(vaxt(m.created_at));
     var mn = menbe(m);
-    var qeyd = m.silinib_at ? 'Silinib: ' + vaxt(m.silinib_at) + (m.silen ? ' · ' + m.silen : '') : m.status === 'tesdiq' && m.odenis_mesaj_at ? 'Ödəniş mesajı göndərilib' : m.status === 'odenildi' && m.kart_mesaj_at ? 'Kart göndərilib ✓' : m.status === 'legv' && m.legv_sebebi ? 'Səbəb: ' + m.legv_sebebi : '';
+    var qeyd = m.silinib_at ? 'Silinib: ' + vaxt(m.silinib_at) + (m.silen ? ' · ' + m.silen : '') : m.status === 'tesdiq' && m.odenis_mesaj_at ? (ODENIS_AKTIV ? 'Ödəniş mesajı göndərilib' : 'Təsdiq mesajı göndərilib · ödəniş gözləyir') : m.status === 'odenildi' && m.kart_mesaj_at ? 'Kart göndərilib ✓' : m.status === 'legv' && m.legv_sebebi ? 'Səbəb: ' + m.legv_sebebi : '';
     return '<div class="mr-kart mr-' + m.status + (ac ? ' acik' : '') + '">' +
       '<div class="mr-bas"><div class="mr-ad">' + e(m.adlar[0]) + (n > 1 ? ' <small>+' + (n - 1) + '</small>' : '') + '</div>' +
         '<button type="button" class="mr-daha" data-daha="' + m.id + '" aria-expanded="' + ac + '" aria-label="Ətraflı">' + (ac ? '×' : '⋯') + '</button></div>' +
@@ -322,6 +336,7 @@
   function insanlar(m) { return '<p class="mr-m-ad">' + m.adlar.map(e).join(', ') + '<br><small>' + m.adlar.length + ' nəfər' + (cem(m) != null ? ' · <b>' + azn(cem(m)) + '</b>' : '') + '</small></p>'; }
 
   function tesdiqAc(m, yeniden) {
+    if (!ODENIS_AKTIV) return rezervAc(m, yeniden);
     var qayda = ''; try { qayda = localStorage.getItem('hs-odenis-qayda') || ''; } catch (x) {}
     modal(yeniden ? 'Ödəniş mesajı' : 'Təsdiq və ödəniş mesajı',
       insanlar(m) +
@@ -340,6 +355,25 @@
         });
       }, 'dolu'], ['Geri', function () {}]]);
     el('mrQayda').oninput = function () { el('mrMetn').value = odenisMesaji(m, el('mrQayda').value); };
+    pencereIzle(m, 'odenis_mesaj_at');
+  }
+
+  // Ödəniş linki hələ yoxdur: təsdiq + şəxsi rezerv mesajı. Status "tesdiq" olur (yer tutur), kart yalnız "Ödənildi"dən sonra.
+  function rezervAc(m, yeniden) {
+    modal('Təsdiq mesajı',
+      insanlar(m) +
+      '<p style="font-size:15px">Müraciət təsdiqlənəcək, yer rezerv olunacaq. Ödəniş gələndə “Ödənildi” basırsınız, sonra kartlar göndərilir.</p>' +
+      onizleSahe(rezervMesaji(m)),
+      [[yeniden ? 'WhatsApp-a göndər' : 'Təsdiqlə və WhatsApp-a göndər', function () {
+        var metn = el('mrMetn').value;
+        var p = yeniden ? Promise.resolve({ data: 'ok' }) : db.rpc('muraciet_tesdiq', { m: m.id });
+        waAc(m.telefon, metn);
+        p.then(function (r) {
+          if (r.error) return xeta(r.error);
+          if (!yeniden && r.data !== 'ok') bildir('Status artıq dəyişib. Siyahı yeniləndi.');
+          return qeydEt(m, 'odenis_mesaj_at');
+        });
+      }, 'dolu'], ['Geri', function () {}]]);
     pencereIzle(m, 'odenis_mesaj_at');
   }
 
