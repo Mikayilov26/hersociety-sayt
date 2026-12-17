@@ -91,6 +91,15 @@
       'Ödəniş linki hazır olan kimi sizə göndərəcəyik. Ödəniş tamamlandıqdan sonra ' + (n > 1 ? 'biletləriniz' : 'biletiniz') + ' də təqdim olunacaq.\n\n' +
       'Anlayışınız və səbriniz üçün çox təşəkkür edirik! Sizinlə görüşümüzü səbirsizliklə gözləyirik. 🌸';
   }
+  // ABB linki əl ilə yapışdırılıb göndərilir (17 dekabr 2026) — məbləğ yazılmır, linkdə görünür
+  function linkMesaji(m, link) {
+    var g = gorusYazi(), n = m.adlar.length;
+    return 'Salam, ' + xanim(m) + '! 🌸\n\n' +
+      'Gözlədiyiniz üçün təşəkkür edirik. ' + g.ad + ' görüşü üçün ödəniş linkiniz hazırdır:\n' + ((link || '').trim() || '[link]') + '\n\n' +
+      'Ödəniş tamamlandıqdan sonra ' + (n > 1 ? 'biletlərinizi' : 'biletinizi') + ' sizə göndərəcəyik.\n\n' +
+      'İştirak şərtləri: https://hersociety.az/qaydalar\nGeri qaytarma siyasəti: https://hersociety.az/geri-qaytarma\n\n' +
+      'Sizinlə görüşümüzü səbirsizliklə gözləyirik. 🤍';
+  }
   function kartMesaji(m) {
     var g = gorusYazi(), b = (kartlar[m.id] || []).filter(function (k) { return !k.revoked; });
     return 'Salam, ' + xanim(m) + '! Ödənişiniz üçün təşəkkür edirik 🌸\n\n' +
@@ -182,7 +191,7 @@
   function esasDuyme(m) {
     if (m.silinib_at) return ['silberpa', 'Bərpa et', ''];
     if (m.status === 'yeni') return ['tesdiq', 'Təsdiqlə', 'dolu'];
-    if (m.status === 'tesdiq') return ['odenildi', 'Ödənildi', 'dolu'];
+    if (m.status === 'tesdiq') return ODENIS_AKTIV || m.odenis_link_at ? ['odenildi', 'Ödənildi', 'dolu'] : ['link', 'Ödəniş', 'dolu'];
     if (m.status === 'odenildi') return m.kart_mesaj_at ? ['kart', 'Kartları yenidən göndər', ''] : ['kart', 'Kartları göndər', 'dolu'];
     return ['berpa', 'Bərpa et', ''];
   }
@@ -191,6 +200,7 @@
     if (m.silinib_at) return d;
     if (m.status === 'yeni') d.push(['odenildi', 'Ödənildi (təsdiqsiz)']);
     if (m.status === 'tesdiq') d.push(['odenis', ODENIS_AKTIV ? 'Ödəniş mesajını yenidən aç' : 'Təsdiq mesajını yenidən aç']);
+    if (m.status === 'tesdiq' && !ODENIS_AKTIV && m.odenis_link_at) { d.push(['link', 'Linki yenidən göndər']); d.push(['nagd', 'Nağd ödənildi']); }
     if (m.status === 'legv') d.push(['legvmesaj', 'Ləğv mesajını aç']);
     if (m.status !== 'legv') d.push(['legv', 'Ləğv et', 'tehlike']);
     d.push(['sil', 'Sil (sınaq / səhv müraciət)', 'tehlike']);
@@ -200,14 +210,15 @@
   function kartHtml(m) {
     var c = cem(m), n = m.adlar.length, ac = acik === m.id, d = esasDuyme(m), iz = [];
     if (m.odenis_mesaj_at) iz.push((ODENIS_AKTIV ? 'Ödəniş' : 'Təsdiq') + ' mesajı göndərilib: ' + vaxt(m.odenis_mesaj_at));
-    if (m.odenildi_at) iz.push('Ödənilib: ' + vaxt(m.odenildi_at));
+    if (m.odenis_link_at) iz.push('Ödəniş linki göndərilib: ' + vaxt(m.odenis_link_at));
+    if (m.odenildi_at) iz.push((m.odenis_usulu === 'nagd' ? 'Nağd ödənilib: ' : 'Ödənilib: ') + vaxt(m.odenildi_at));
     if (m.kart_mesaj_at) iz.push('Kart göndərilib: ' + vaxt(m.kart_mesaj_at));
     if (m.legv_at) iz.push('Ləğv edilib: ' + vaxt(m.legv_at));
     var alt = [n + ' nəfər'];
     if (c != null) alt.push(azn(c));
     alt.push(vaxt(m.created_at));
     var mn = menbe(m);
-    var qeyd = m.silinib_at ? 'Silinib: ' + vaxt(m.silinib_at) + (m.silen ? ' · ' + m.silen : '') : m.status === 'tesdiq' && m.odenis_mesaj_at ? (ODENIS_AKTIV ? 'Ödəniş mesajı göndərilib' : 'Təsdiq mesajı göndərilib · ödəniş gözləyir') : m.status === 'odenildi' && m.kart_mesaj_at ? 'Kart göndərilib ✓' : m.status === 'legv' && m.legv_sebebi ? 'Səbəb: ' + m.legv_sebebi : '';
+    var qeyd = m.silinib_at ? 'Silinib: ' + vaxt(m.silinib_at) + (m.silen ? ' · ' + m.silen : '') : m.status === 'tesdiq' && !ODENIS_AKTIV ? (m.odenis_link_at ? 'Link göndərildi · ödəniş gözləyirik' : 'Ödəniş linki gözləyir') : m.status === 'tesdiq' && m.odenis_mesaj_at ? 'Ödəniş mesajı göndərilib' : m.status === 'odenildi' && m.kart_mesaj_at ? 'Kart göndərilib ✓' + (m.odenis_usulu === 'nagd' ? ' · nağd' : '') : m.status === 'odenildi' && m.odenis_usulu === 'nagd' ? 'Nağd ödənilib' : m.status === 'legv' && m.legv_sebebi ? 'Səbəb: ' + m.legv_sebebi : '';
     return '<div class="mr-kart mr-' + m.status + (ac ? ' acik' : '') + '">' +
       '<div class="mr-bas"><div class="mr-ad">' + e(m.adlar[0]) + (n > 1 ? ' <small>+' + (n - 1) + '</small>' : '') + '</div>' +
         '<button type="button" class="mr-daha" data-daha="' + m.id + '" aria-expanded="' + ac + '" aria-label="Ətraflı">' + (ac ? '×' : '⋯') + '</button></div>' +
@@ -275,7 +286,7 @@
   }
   window.mrPencereYoxla = function () {
     var p = pencere; if (!p || el('mrModal').hidden) return;
-    db.from('muracietler').select('id,status,odenis_mesaj_at,kart_mesaj_at,legv_mesaj_at').eq('id', p.id).maybeSingle().then(function (r) {
+    db.from('muracietler').select('id,status,odenis_mesaj_at,odenis_link_at,kart_mesaj_at,legv_mesaj_at').eq('id', p.id).maybeSingle().then(function (r) {
       if (r.error || !r.data || p !== pencere || p.bagli || el('mrModal').hidden) return;
       var d = r.data, sebeb = null;
       if (d.status !== p.status) sebeb = DEYISIB[d.status] || 'Bu müraciətin statusu bu arada dəyişib.';
@@ -305,6 +316,8 @@
     var a = b.getAttribute('data-mr');
     if (a === 'tesdiq' || a === 'odenis') return tesdiqAc(m, a === 'odenis');
     if (a === 'odenildi') return odenildiAc(m);
+    if (a === 'link') return linkAc(m);
+    if (a === 'nagd') return nagdAc(m);
     if (a === 'kart') return kartAc(m);
     if (a === 'legv') return legvAc(m);
     if (a === 'legvmesaj') return legvMesajAc(m);
@@ -377,21 +390,59 @@
     pencereIzle(m, 'odenis_mesaj_at');
   }
 
+  function odenildiSonra(m, r) {
+    if (r.error) return xeta(r.error);
+    if (r.data !== 'ok') { bildir('Status artıq dəyişib. Siyahı yeniləndi.'); return yukle(); }
+    bildir(m.adlar.length > 1 ? m.adlar.length + ' dəvət kartı yarandı.' : 'Dəvət kartı yarandı.');
+    if (window.dvBiletleriYenile) window.dvBiletleriYenile();
+    filtr = 'odenildi';
+    yukle().then(function () {
+      var y = list.filter(function (k) { return k.id === m.id; })[0];
+      if (y) kartAc(y);
+    });
+  }
+
+  // Ödəniş: ABB linkini yapışdır → WhatsApp; və ya nağd ödənildi
+  function linkAc(m) {
+    var deyisib = false;
+    modal(m.odenis_link_at ? 'Linki yenidən göndər' : 'Ödəniş',
+      insanlar(m) +
+      '<div class="sahe"><label for="mrLink">ABB ödəniş linki</label><input id="mrLink" type="url" inputmode="url" autocomplete="off" placeholder="https://…" value="' + e(m.odenis_link || '') + '"></div>' +
+      onizleSahe(linkMesaji(m, m.odenis_link)),
+      [['Linki WhatsApp-a göndər', function () {
+        var link = el('mrLink').value.trim();
+        if (!/^https:\/\/\S+$/.test(link)) { bildir('Linki yapışdırın (https:// ilə başlamalıdır).'); el('mrLink').focus(); return false; }
+        var metn = deyisib ? el('mrMetn').value : linkMesaji(m, link);
+        if (metn.indexOf(link) < 0) { bildir('Mesajda link yoxdur. Mətni yoxlayın.'); return false; }
+        waAc(m.telefon, metn);
+        db.rpc('muraciet_link', { m: m.id, link: link }).then(function (r) {
+          if (r.error) return xeta(r.error);
+          if (r.data !== 'ok') bildir(r.data === 'link' ? 'Link düzgün deyil.' : 'Status artıq dəyişib. Siyahı yeniləndi.');
+          else bildir('Link göndərildi · ödəniş gözləyirik.');
+          return yukle();
+        });
+      }, 'dolu'], ['Nağd ödənildi', function () { setTimeout(function () { nagdAc(m); }, 0); }], ['Geri', function () {}]]);
+    el('mrmIc').oninput = function (x) {
+      if (x.target.id === 'mrMetn') deyisib = true;
+      if (x.target.id === 'mrLink' && !deyisib) el('mrMetn').value = linkMesaji(m, el('mrLink').value);
+    };
+    pencereIzle(m, 'odenis_link_at');
+  }
+
+  function nagdAc(m) {
+    modal('Nağd ödənilib?',
+      insanlar(m) + '<p>Müraciət “Ödənilib” olacaq, ödəniş üsulu “nağd” kimi qeyd olunacaq. Hər nəfər üçün QR-lı dəvət kartı yaranacaq, sonra kartları WhatsApp-a göndərəcəksiniz.</p>',
+      [['Bəli, nağd ödənilib', function () {
+        db.rpc('muraciet_nagd', { m: m.id }).then(function (r) { odenildiSonra(m, r); });
+      }, 'dolu'], ['Geri', function () {}]]);
+    pencereIzle(m);
+  }
+
   function odenildiAc(m) {
     modal('Ödəniş alınıb?',
       insanlar(m) + '<p>Hər nəfər üçün QR-lı dəvət kartı yaranacaq və Qonaqlar siyahısına düşəcək. Sonra kartları bir toxunuşla WhatsApp-a göndərəcəksiniz.</p>',
       [['Bəli, ödənilib', function () {
-        db.rpc('muraciet_odenildi', { m: m.id }).then(function (r) {
-          if (r.error) return xeta(r.error);
-          if (r.data !== 'ok') { bildir('Status artıq dəyişib. Siyahı yeniləndi.'); return yukle(); }
-          bildir(m.adlar.length > 1 ? m.adlar.length + ' dəvət kartı yarandı.' : 'Dəvət kartı yarandı.');
-          if (window.dvBiletleriYenile) window.dvBiletleriYenile();
-          filtr = 'odenildi';
-          yukle().then(function () {
-            var y = list.filter(function (k) { return k.id === m.id; })[0];
-            if (y) kartAc(y);
-          });
-        });
+        db.rpc('muraciet_odenildi', { m: m.id }).then(function (r) { odenildiSonra(m, r); });
       }, 'dolu'], ['Geri', function () {}]]);
     pencereIzle(m);
   }
