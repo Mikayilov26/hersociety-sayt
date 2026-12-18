@@ -69,6 +69,25 @@
     return { tarix: t.gun + ' ' + t.ay, tam: t.gun + ' ' + t.ay + ', ' + t.hefte + (ev.time_tbd ? '' : ', saat ' + t.saat), ad: '«' + ev.title + '»' };
   }
 
+  /* ---------- ABB Link üçün təyinat: "Ad Soyad 1 bilet 20.12.2026" ---------- */
+  function teyinat(m) {
+    var t = HS.hisseler(ev.starts_at), iki = function (x) { return (x < 10 ? '0' : '') + x; };
+    var ay = +new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', month: 'numeric' }).format(new Date(ev.starts_at));
+    return m.adlar[0].trim().split(/\s+/).map(boyuk).join(' ') + ' ' + m.adlar.length + ' bilet ' + iki(t.gun) + '.' + iki(ay) + '.' + t.il;
+  }
+  function kopyala(metn) {
+    var ok = function () { bildir('Kopyalandı: ' + metn); };
+    var kohne = function () {
+      var x = document.createElement('textarea'), oldu = false;
+      x.value = metn; x.readOnly = true; x.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+      document.body.appendChild(x); x.select(); x.setSelectionRange(0, metn.length);
+      try { oldu = document.execCommand('copy'); } catch (y) {}
+      x.remove();
+      if (oldu) ok(); else bildir('Kopyalamaq alınmadı. Yenidən cəhd edin.');
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(metn).then(ok, kohne); else kohne();
+  }
+
   /* ---------- Mesajlar ---------- */
   function odenisMesaji(m, qayda) {
     var g = gorusYazi(), n = m.adlar.length, h = haqqYazi(m);
@@ -221,6 +240,7 @@
     var qeyd = m.silinib_at ? 'Silinib: ' + vaxt(m.silinib_at) + (m.silen ? ' · ' + m.silen : '') : m.status === 'tesdiq' && !ODENIS_AKTIV ? (m.odenis_link_at ? 'Link göndərildi · ödəniş gözləyirik' : 'Ödəniş linki gözləyir') : m.status === 'tesdiq' && m.odenis_mesaj_at ? 'Ödəniş mesajı göndərilib' : m.status === 'odenildi' && m.kart_mesaj_at ? 'Kart göndərilib ✓' + (m.odenis_usulu === 'nagd' ? ' · nağd' : '') : m.status === 'odenildi' && m.odenis_usulu === 'nagd' ? 'Nağd ödənilib' : m.status === 'legv' && m.legv_sebebi ? 'Səbəb: ' + m.legv_sebebi : '';
     return '<div class="mr-kart mr-' + m.status + (ac ? ' acik' : '') + '">' +
       '<div class="mr-bas"><div class="mr-ad">' + e(m.adlar[0]) + (n > 1 ? ' <small>+' + (n - 1) + '</small>' : '') + '</div>' +
+        '<button type="button" class="mr-kopya" data-kopya="' + m.id + '" aria-label="Ödəniş təyinatını kopyala: ' + e(teyinat(m)) + '">Kopyala</button>' +
         '<button type="button" class="mr-daha" data-daha="' + m.id + '" aria-expanded="' + ac + '" aria-label="Ətraflı">' + (ac ? '×' : '⋯') + '</button></div>' +
       '<div class="mr-alt">' + alt.join(' · ') + '</div>' +
       (mn ? '<div class="mr-menbe">' + e(mn) + '</div>' : '') +
@@ -311,6 +331,8 @@
   el('mrSiyahi').addEventListener('click', function (x) {
     var t = x.target.closest('[data-daha]');
     if (t) { var id = t.getAttribute('data-daha'); acik = acik === id ? null : id; ciz(); return; }
+    var kp = x.target.closest('[data-kopya]');
+    if (kp) { var km = list.concat(silinenler).filter(function (k) { return k.id === kp.getAttribute('data-kopya'); })[0]; if (km) kopyala(teyinat(km)); return; }
     var b = x.target.closest('[data-mr]'); if (!b) return;
     var m = list.concat(silinenler).filter(function (k) { return k.id === b.getAttribute('data-id'); })[0]; if (!m) return;
     var a = b.getAttribute('data-mr');
