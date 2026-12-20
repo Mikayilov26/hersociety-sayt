@@ -145,10 +145,12 @@
     document.querySelectorAll('#gorusSiyahi details[open]').forEach(function (d) { acig[d.getAttribute('data-id')] = true; });
     el('gorusSiyahi').innerHTML = gorusler.map(function (g) {
       var t = HS.hisseler(g.starts_at), gelecek = new Date(g.starts_at).getTime() >= indi;
+      // Nişanlar adın altında ayrıca sətirdədir; "Yerlər dolub" yalnız keçməmiş görüşdə görünür (qeyd özü dəyişmir)
+      var nisan = (g.album_open ? '<span class="nisan yasil">Albom açıq</span>' : '') + (g.feedback_open ? '<span class="nisan yasil">Rəy açıq</span>' : '') +
+        (!g.published ? '<span class="nisan">Gizli</span>' : '') + (g.seats_full && gelecek ? '<span class="nisan">Yerlər dolub</span>' : '');
       return '<details class="ev-acilan' + (gelecek ? '' : ' kecmis') + '" data-id="' + g.id + '"' + (acig[g.id] ? ' open' : '') + '>' +
         '<summary><span class="sol"><span class="tarix-et">' + t.gun + ' ' + t.ay + ' ' + t.il + (gelecek ? '' : ' · keçmiş') + '</span>' +
-        '<b>' + e(g.guest_name || g.title) + '</b></span>' +
-        (g.album_open ? '<span class="nisan yasil">Albom açıq</span>' : '') + (g.feedback_open ? '<span class="nisan yasil">Rəy açıq</span>' : '') + (!g.published ? '<span class="nisan">Gizli</span>' : '') + (g.seats_full ? '<span class="nisan">Yerlər dolub</span>' : '') +
+        '<b>' + e(g.guest_name || g.title) + '</b>' + (nisan ? '<span class="nisanlar">' + nisan + '</span>' : '') + '</span>' +
         '</summary><div class="ev-ic">' +
         '<p class="tarix-et">' + t.hefte + ' · ' + (g.time_tbd ? 'saat bəlli deyil' : t.saat) + '</p>' +
         '<h3>' + e(g.title) + (g.topic ? ' — <i>' + e(g.topic) + '</i>' : '') + '</h3>' +

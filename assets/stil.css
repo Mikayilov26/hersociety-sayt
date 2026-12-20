@@ -295,6 +295,8 @@ p{margin:0;text-wrap:pretty}
 .ev-acilan[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
 .ev-acilan.kecmis>summary{opacity:.75}
 .ev-acilan .nisan{flex:0 0 auto;font-size:11px;padding:3px 8px}
+#gorusSiyahi .nisanlar{margin-top:8px}
+#gorusSiyahi .nisan{letter-spacing:.12em;white-space:nowrap}
 .ev-ic{padding:0 16px 16px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--xett);padding-top:12px}
 .ev-ic h3{font-size:22px}
 
