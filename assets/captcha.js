@@ -22,7 +22,7 @@
         if (id !== null || !kap.isConnected) return;
         kap.textContent = '';
         id = window.turnstile.render(kap, {
-          sitekey: ACAR, action: nov, theme: 'light', size: 'flexible', language: 'az',
+          sitekey: ACAR, action: nov, theme: 'light', size: 'flexible', language: 'tr', // Cloudflare azərbaycanca dəstəkləmir
           callback: function (t) { cavab = t; kap.dispatchEvent(new CustomEvent('captcha-ok', { bubbles: true })); },
           'expired-callback': function () { cavab = ''; },
           'error-callback': function () { cavab = ''; }

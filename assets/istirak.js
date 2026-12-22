@@ -35,7 +35,7 @@
         '<small class="istirak-ipucu">Sizinlə bu nömrə ilə WhatsApp-da əlaqə saxlayacağıq.</small></div>' +
       '<div class="tuzaq" aria-hidden="true"><label>Sayt <input id="isSayt" tabindex="-1" autocomplete="off"></label></div>' +
       '<label class="yoxla razilik"><input type="checkbox" id="isRazi"><span><a href="mexfilik/" target="_blank">Məxfilik siyasəti</a> ilə tanış oldum və məlumatlarımın müraciət üçün istifadəsinə razıyam.</span></label>' +
-      '<div class="captcha" id="isCaptcha"></div>' +
+      '<div><p class="captcha-ad">Təhlükəsizlik yoxlaması</p><div class="captcha" id="isCaptcha"></div></div>' +
       '<p class="xeta" id="isXeta" hidden role="alert"></p>' +
       '<button class="duyme dolu" type="submit" id="isGonder">Göndər</button>' +
       '</form>' +

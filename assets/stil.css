@@ -749,3 +749,5 @@ img,video,canvas,svg,input,select,textarea{max-width:100%}
 .alt-hisse .rekvizit{font-size:15px;line-height:1.7;opacity:.85;margin-top:12px}
 .alt-hisse .rekvizit a{color:inherit;white-space:nowrap}
 .alt-hisse .rekvizit span{white-space:nowrap}
+.captcha-ad{font-size:13px;letter-spacing:.24em;text-transform:uppercase;font-weight:600;margin-bottom:6px}
+.alt-hisse .rekvizit,.elaqe .fakt-siyahi{font-variant-numeric:lining-nums}
