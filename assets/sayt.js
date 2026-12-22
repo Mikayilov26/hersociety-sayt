@@ -22,7 +22,7 @@
   var saytQiymet = {};   // görüş id → qiymət (yalnız "saytda göstər" açıqdırsa)
 
   /* ---------- Naviqasiya ---------- */
-  var gorunusler = ['ana', 'gorusler', 'haqqimizda', 'albom'];
+  var gorunusler = ['ana', 'gorusler', 'haqqimizda', 'albom', 'elaqe'];
   var menyu = el('menyu'), menyuAc = el('menyuAc');
   function goster() {
     var h = (location.hash || '#ana').slice(1);
@@ -33,7 +33,7 @@
     document.querySelectorAll('[data-nav]').forEach(function (a) {
       if (a.getAttribute('data-nav') === h) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    document.title = { ana: 'HER Society — Bakıda qadınlar üçün icma · Çay Süfrəsi görüşləri', gorusler: 'Görüşlər · HER Society', haqqimizda: 'Haqqımızda · HER Society', albom: 'Ortaq albom · HER Society' }[h];
+    document.title = { ana: 'HER Society — Bakıda qadınlar üçün icma · Çay Süfrəsi görüşləri', gorusler: 'Görüşlər · HER Society', haqqimizda: 'Haqqımızda · HER Society', albom: 'Ortaq albom · HER Society', elaqe: 'Əlaqə · HER Society' }[h];
     menyu.classList.remove('acik'); menyuAc.setAttribute('aria-expanded', 'false');
     window.scrollTo(0, 0);
   }

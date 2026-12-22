@@ -23,7 +23,7 @@
     };
   } catch (x) {}
 
-  var HAMISI = ['events', 'tickets', 'photos', 'feedback', 'muracietler', 'budce_mekanlar', 'budce_menyular', 'budce_hesablar', 'sirket_maddeler', 'sirket_qeydler', 'admins'];
+  var HAMISI = ['events', 'tickets', 'photos', 'feedback', 'muracietler', 'budce_mekanlar', 'budce_menyular', 'budce_hesablar', 'sirket_maddeler', 'sirket_qeydler', 'admins', 'mesajlar'];
   var kanal = null, qosulub = false, basladi = false, gozleyen = {}, basqa = false, taymer = null, gizlenib = 0;
 
   /* ---------- Zolaq ---------- */
@@ -62,6 +62,7 @@
       if (t === 'albom' && var_(c, 'photos', 'events') && window.albomYenile) window.albomYenile();
       if (t === 'statistika' && var_(c, 'events', 'tickets', 'photos', 'feedback') && window.stYukle) window.stYukle();
       if (t === 'budce' && var_(c, 'budce_mekanlar', 'budce_menyular', 'budce_hesablar', 'events', 'tickets', 'muracietler') && window.bdYukle) window.bdYukle(true);
+      if (c.mesajlar) { if (t === 'mesajlar' && window.msYukle) window.msYukle(); else if (window.msTabSay) window.msTabSay(); }
       if (t === 'hesab' && c.admins && window.hsAdminler) window.hsAdminler();
     } catch (x) { console.error(x); }
   }

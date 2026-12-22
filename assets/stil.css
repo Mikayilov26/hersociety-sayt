@@ -741,3 +741,11 @@ img,video,canvas,svg,input,select,textarea{max-width:100%}
 .bd-mr-bolgu{display:flex;flex-direction:column;gap:4px;font-size:17px;line-height:1.45;font-variant-numeric:lining-nums}
 .bd-mr-bolgu .etiket{margin-top:6px}
 .bd-mr-kohne{font-size:15px!important;font-style:italic;opacity:.8}
+
+/* Əlaqə bölməsi, captcha və şirkət rekvizitləri (22 dekabr 2026) */
+.captcha{width:100%;min-height:65px;font-size:16px;font-style:italic}
+.elaqe{align-items:start}
+.elaqe-form{margin-top:0;padding-top:0;border-top:0;max-width:none}
+.alt-hisse .rekvizit{font-size:15px;line-height:1.7;opacity:.85;margin-top:12px}
+.alt-hisse .rekvizit a{color:inherit;white-space:nowrap}
+.alt-hisse .rekvizit span{white-space:nowrap}

@@ -15,7 +15,8 @@
     ad: 'Hər iştirakçının adını və soyadını yazın.',
     razilik: 'Davam etmək üçün razılıq qutusunu işarələyin.',
     cox: 'Hazırda müraciət çoxdur. Bir neçə dəqiqə sonra yenidən cəhd edin.',
-    link: 'Bu dəvət linki artıq aktiv deyil.'
+    link: 'Bu dəvət linki artıq aktiv deyil.',
+    captcha: 'Təhlükəsizlik yoxlaması tamamlanmadı. Yenidən cəhd edin.'
   };
 
   function html() {
@@ -34,6 +35,7 @@
         '<small class="istirak-ipucu">Sizinlə bu nömrə ilə WhatsApp-da əlaqə saxlayacağıq.</small></div>' +
       '<div class="tuzaq" aria-hidden="true"><label>Sayt <input id="isSayt" tabindex="-1" autocomplete="off"></label></div>' +
       '<label class="yoxla razilik"><input type="checkbox" id="isRazi"><span><a href="mexfilik/" target="_blank">Məxfilik siyasəti</a> ilə tanış oldum və məlumatlarımın müraciət üçün istifadəsinə razıyam.</span></label>' +
+      '<div class="captcha" id="isCaptcha"></div>' +
       '<p class="xeta" id="isXeta" hidden role="alert"></p>' +
       '<button class="duyme dolu" type="submit" id="isGonder">Göndər</button>' +
       '</form>' +
@@ -82,11 +84,13 @@
   function bagla(g, link, q) {
     qiymet = q || null;
     var ac = el('istirakAc'); if (!ac) return;
+    var captcha = null;
+    el('isCaptcha').addEventListener('captcha-ok', function () { xeta(''); });
     ac.addEventListener('click', function () {
       var f = el('istirakForm'), acilsin = f.hidden;
       f.hidden = !acilsin; ac.setAttribute('aria-expanded', String(acilsin));
       ac.hidden = acilsin;
-      if (acilsin) { adSaheleri(); f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      if (acilsin) { adSaheleri(); if (!captcha) captcha = window.HScaptcha(el('isCaptcha'), 'istirak'); f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     });
     el('isNefer').addEventListener('change', function () { if (el('isXeta').textContent === 'Neçə nəfər olduğunuzu seçin.') xeta(''); adSaheleri(); });
     el('isOlke').addEventListener('change', function () { el('isKod').hidden = el('isOlke').value !== ''; el('isNomre').placeholder = el('isOlke').value === '994' ? '50 123 45 67' : 'nömrə'; });
@@ -97,18 +101,18 @@
       if (adlar.some(function (a) { return a.length < 3 || a.indexOf(' ') < 0; })) return xeta(MESAJ.ad);
       var t = nomre(); if (!t) return xeta(el('isOlke').value === '994' ? 'Nömrəni düzgün yazın, məsələn: 50 123 45 67.' : MESAJ.nomre);
       if (!el('isRazi').checked) return xeta(MESAJ.razilik);
+      if (!captcha || !captcha.cavab()) return xeta('Təhlükəsizlik yoxlamasını tamamlayın.');
       if (!HS.db) return xeta('Bağlantı alınmadı. İnterneti yoxlayıb yenidən cəhd edin.');
       var d = el('isGonder'); d.disabled = true; d.textContent = 'Göndərilir…';
-      HS.db.rpc('muraciet_gonder', { ev: g.id, adlar: adlar, telefon: t, razi: true, tuzaq: el('isSayt').value, link: link || null }).then(function (r) {
-        d.disabled = false; d.textContent = 'Göndər';
-        if (r.error) return xeta('Göndərilmədi. İnterneti yoxlayıb yenidən cəhd edin.');
-        if (r.data === 'ok') {
+      window.HSforma({ nov: 'istirak', captcha: captcha.cavab(), ev: g.id, adlar: adlar, telefon: t, razi: true, tuzaq: el('isSayt').value, link: link || null }).then(function (n) {
+        d.disabled = false; d.textContent = 'Göndər'; captcha.yenile();
+        if (n === 'ok') {
           el('istirakForm').hidden = true; el('istirakSon').hidden = false;
           el('istirakSon').scrollIntoView({ behavior: 'smooth', block: 'center' });
           return;
         }
-        xeta(MESAJ[r.data] || 'Göndərilmədi. Yenidən cəhd edin.');
-      }, function () { d.disabled = false; d.textContent = 'Göndər'; xeta('Göndərilmədi. İnterneti yoxlayıb yenidən cəhd edin.'); });
+        xeta(MESAJ[n] || 'Göndərilmədi. Yenidən cəhd edin.');
+      }, function () { d.disabled = false; d.textContent = 'Göndər'; captcha.yenile(); xeta('Göndərilmədi. İnterneti yoxlayıb yenidən cəhd edin.'); });
     });
   }
 
