@@ -33,5 +33,6 @@
   });
   window.msYukle = yukle; window.msTabSay = say;
   new MutationObserver(function () { if (!el('app').hidden) say(); }).observe(el('app'), { attributes: true, attributeFilter: ['hidden'] });
+  if (!el('app').hidden) say();
   document.addEventListener('visibilitychange', function () { if (!document.hidden && !el('app').hidden) say(); });
 })();
